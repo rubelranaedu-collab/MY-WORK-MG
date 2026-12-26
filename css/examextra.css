@@ -1,0 +1,74 @@
+/* css/examextra.css — Exam routine grid, Exam copies manager, All room reports.
+   Every selector is scoped under an .ex- prefix class so this module can never
+   style another module's markup. Reuses style.css tokens and classes. */
+
+/* ---- routine timetable grid ---- */
+.ex-ttwrap { overflow-x: auto; }
+table.ex-tt { min-width: 640px; border-collapse: collapse; }
+.ex-tt th { text-align: center; }
+.ex-tt td.ex-slot {
+  cursor: pointer; min-width: 130px; max-width: 210px; vertical-align: top;
+  background: #fff; border: 1px solid var(--line); padding: 5px;
+}
+.ex-tt td.ex-slot:hover { background: var(--green-soft); }
+.ex-datehead { font-weight: 700; }
+.ex-daysub { color: var(--muted); font-size: 11px; display: block; }
+.ex-entry {
+  display: block; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--green-soft); padding: 5px 7px; margin: 3px 0; font-size: 12.5px;
+}
+.ex-entry:hover { border-color: var(--green); }
+.ex-entry b { color: var(--green-deep); display: block; }
+.ex-roomtag {
+  display: inline-block; font-size: 11px; background: #fff; border: 1px solid var(--line);
+  border-radius: 999px; padding: 0 7px; margin-top: 2px; color: var(--ink);
+}
+.ex-time { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+.ex-addhint { color: var(--muted); font-size: 12px; opacity: .55; }
+.ex-slot:hover .ex-addhint { opacity: 1; color: var(--green-deep); }
+
+/* ---- copies manager ---- */
+#ex_ec_spare { min-width: 84px; }
+.ex-copyline { font-size: 13px; padding: 4px 0; border-top: 1px dashed var(--line); }
+.ex-copyline:first-child { border-top: 0; }
+
+/* ---- room reports ---- */
+.ex-room-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.ex-room-head b { font-size: 16px; color: var(--green-deep); }
+.ex-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ex-stu-mini { max-height: 240px; overflow: auto; margin: 8px 0; }
+.ex-stu-mini .tablewrap { border: 1px solid var(--line); }
+.ex-stu-mini table { font-size: 13px; }
+.ex-stu-mini th { position: sticky; top: 0; z-index: 1; }
+
+.xw-grid, .xw-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.xw-grid .field, .xw-cols .field { min-width: 0; }
+.xw-grid input, .xw-grid select { width: 100%; }
+.xw-cols { margin-top: 16px; }
+.xw-pick { max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 8px; }
+.xw-pick .xw-row { display: flex; align-items: flex-start; gap: 10px; padding: 9px; margin: 0; border-radius: 6px; color: var(--ink); font-size: 14px; cursor: pointer; }
+.xw-row:hover { background: var(--green-soft); }
+.xw-row input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 18px; margin: 2px 0 0; accent-color: var(--green); }
+.xw-class-head { display: block; margin: 8px 4px 2px; padding: 7px 4px; border-bottom: 1px solid var(--line); color: var(--green-deep); }
+.xw-selection { border-left: 3px solid var(--green); padding: 10px 14px; margin: 12px 0; background: var(--green-soft); }
+
+/* ---- phone ---- */
+@media (max-width: 720px) {
+  .xw-grid, .xw-cols { grid-template-columns: 1fr; }
+  .ex-tt { font-size: 12px; min-width: 540px; }
+  .ex-tt td.ex-slot { min-width: 104px; padding: 4px; }
+  .ex-entry { font-size: 11.5px; }
+  .ex-room-head { flex-direction: column; align-items: flex-start; }
+  .filterbar input[type="number"], .filterbar input[type="date"] { width: 130px; }
+  #ex_ec_spare { width: 90px; }
+  .ex-stu-mini { max-height: 200px; }
+}
+
+/* ---- print: keep on-screen controls out of any printed page ---- */
+@media print {
+  .noprint, .filterbar, .page-actions, .tabs { display: none !important; }
+  .ex-ttwrap { overflow: visible; }
+  .ex-entry { border: 1px solid #999; background: #fff; }
+  .ex-stu-mini { max-height: none; overflow: visible; }
+  .ex-stu-mini th { position: static; }
+}

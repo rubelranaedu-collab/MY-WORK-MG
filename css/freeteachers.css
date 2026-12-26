@@ -1,0 +1,89 @@
+/* css/freeteachers.css — Smart School — Free Teachers (invigilator free list).
+   Every selector is scoped under .ft-page so this module cannot touch another screen.
+   Reuses style.css design tokens (--green, --green-deep, --line, --radius, --muted)
+   and global classes (.card .table .chip .btn .filterbar .stats .empty .muted). */
+
+.ft-page { min-width: 0; }
+
+/* ---- headline card: the free list ---- */
+.ft-page .ft-free-list {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px 10px; margin: 6px 0 2px;
+}
+.ft-page .ft-free-list .chip { justify-content: flex-start; min-width: 0; }
+
+.ft-page .ft-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.ft-page .ft-note {
+  background: #fef3e7; color: #9a5b06; border: 1px solid #f3d9b5;
+  border-radius: 10px; padding: 9px 12px; font-size: 13px; margin: 0 0 12px;
+}
+.ft-page .ft-skipped { font-size: 12.5px; margin: 10px 0 0; }
+.ft-page .ft-taken { font-size: 12.5px; margin: 12px 0 0; }
+
+/* clipboard feedback — never silent */
+.ft-page .ft-clip { font-size: 13px; font-weight: 600; margin: 10px 0 0; min-height: 0; }
+.ft-page .ft-clip:empty { display: none; }
+.ft-page .ft-clip.ok { color: var(--green-deep); }
+.ft-page .ft-clip.err { color: var(--danger); }
+
+/* ---- availability grid ---- */
+.ft-page .ft-toolbar { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+.ft-page .ft-search { flex: 1 1 240px; max-width: 340px; }
+.ft-page .ft-search input { width: 100%; }
+.ft-page .ft-toggle {
+  display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: #fff;
+  font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer;
+}
+.ft-page .ft-toggle input { width: auto; margin: 0; }
+
+.ft-page .ft-scroll {
+  overflow: auto; max-height: 560px; border: 1px solid var(--line);
+  border-radius: var(--radius); background: var(--card);
+}
+.ft-page .ft-grid { font-size: 13px; }
+.ft-page .ft-grid th { position: sticky; top: 0; z-index: 2; }
+.ft-page .ft-grid th.ft-corner {
+  left: 0; z-index: 3; text-align: left; min-width: 168px; white-space: nowrap;
+}
+.ft-page .ft-grid th.ft-per { text-align: center; white-space: nowrap; min-width: 96px; }
+.ft-page .ft-per-time {
+  display: block; font-size: 10px; font-weight: 600; color: var(--muted);
+  text-transform: none; letter-spacing: 0;
+}
+
+.ft-page .ft-grid td { vertical-align: top; padding: 7px 8px; border-left: 1px solid var(--line); }
+.ft-page .ft-grid td.ft-name {
+  position: sticky; left: 0; z-index: 1; background: #fff;
+  min-width: 168px; box-shadow: 1px 0 0 var(--line);
+}
+.ft-page .ft-grid tbody tr:nth-child(even) td.ft-name { background: #fafbfa; }
+.ft-page .ft-grid td.ft-name b { display: block; font-size: 13px; color: var(--ink); }
+.ft-page .ft-subj { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
+
+.ft-page .ft-grid td.ft-free { text-align: center; }
+.ft-page .ft-grid td.ft-busy { background: #fdf6f4; }
+.ft-page .ft-grid tr.ft-r-free td.ft-free .chip { box-shadow: inset 0 0 0 1px var(--green); }
+.ft-page .ft-grid tr.ft-r-busy td.ft-name b { color: var(--muted); }
+/* the period he picked: the whole column is the answer to his question */
+.ft-page .ft-grid th.ft-col-sel { background: #d8ecdf; color: var(--green-deep); box-shadow: inset 0 -2px 0 var(--green); }
+.ft-page .ft-grid td.ft-col-sel { background: #f1faf3; box-shadow: inset 2px 0 0 rgba(14, 122, 74, .18), inset -2px 0 0 rgba(14, 122, 74, .18); }
+.ft-page .ft-grid td.ft-busy.ft-col-sel { background: #fdeee9; }
+.ft-page .ft-cell-cls { display: block; font-weight: 700; font-size: 12px; color: var(--ink); }
+.ft-page .ft-cell-sub { display: block; font-size: 10.5px; color: var(--muted); }
+.ft-page .ft-nomatch { text-align: center; color: var(--muted); padding: 22px 12px; }
+.ft-page .ft-grid-note { font-size: 12px; margin: 10px 0 0; }
+
+/* ---- phone ---- */
+@media (max-width: 720px) {
+  .ft-page .ft-free-list { grid-template-columns: 1fr; }
+  .ft-page .ft-toolbar { gap: 10px; }
+  .ft-page .ft-search { max-width: none; }
+  .ft-page .ft-toggle { width: 100%; }
+  .ft-page .ft-scroll { max-height: none; }
+  .ft-page .ft-grid th.ft-corner, .ft-page .ft-grid td.ft-name { min-width: 128px; }
+  .ft-page .ft-grid td, .ft-page .ft-grid th.ft-per { min-width: 78px; }
+  .ft-page .ft-grid td { padding: 6px 4px; }
+  .ft-page .ft-cell-sub { display: none; }
+  .ft-page .ft-actions .btn { flex: 1 1 100%; }
+}

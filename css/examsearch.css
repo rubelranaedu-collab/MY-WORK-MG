@@ -1,0 +1,49 @@
+/* css/examsearch.css — styles for Exam Super Search + Scrutiny Roster.
+   Every new selector is scoped under the sx- prefix so no other module is touched. */
+
+.sx-qbox {
+  display: flex; flex-direction: column; gap: 4px;
+  flex: 1 1 240px; min-width: 200px;
+}
+.sx-qbox label { margin-bottom: 0; }
+.sx-qbox input { width: 100%; }
+
+.sx-hint { color: var(--muted); font-size: 14px; margin: 12px 2px; }
+
+.sx-chips { margin: 12px 0 4px; }
+.sx-chips .chip { font-size: 13px; padding: 4px 12px; }
+
+.sx-card { page-break-inside: avoid; }
+
+.sx-actions { display: flex; gap: 6px; white-space: nowrap; }
+
+.sx-note { color: var(--muted); font-size: 13px; margin: 8px 2px 0; }
+
+/* print sheet (used by printArea windows and @media print) */
+.sx-print-head {
+  text-align: center; border-bottom: 2px solid var(--green);
+  padding-bottom: 8px; margin-bottom: 14px;
+}
+.sx-print-head h2 { margin: 0 0 4px; border: 0; padding: 0; }
+.sx-print-head div { font-size: 13px; color: var(--ink); }
+
+.sx-sigs { display: flex; justify-content: space-between; gap: 48px; margin-top: 56px; }
+.sx-sig { flex: 1; max-width: 260px; text-align: center; font-size: 13px; font-weight: 600; }
+.sx-sig span { display: block; border-bottom: 1px solid var(--ink); height: 44px; margin-bottom: 6px; }
+
+/* phone: tables scroll sideways instead of breaking the layout */
+@media (max-width: 720px) {
+  .filterbar select, .sx-qbox { min-width: 0; flex: 1 1 100%; }
+  .sx-qbox input, .sx-qbox select { width: 100%; }
+  .sx-wide .table { min-width: 680px; }
+  .sx-wide .tablewrap { overflow-x: auto; }
+  .sx-actions .btn { padding: 4px 8px; font-size: 12px; }
+  .stats .stat { flex: 1 1 45%; }
+}
+
+@media print {
+  .noprint, .filterbar, .page-actions, .sx-chips, .sx-hint, .sx-actions { display: none !important; }
+  .sx-print { border: 0; padding: 0; margin: 0; }
+  .sx-card { border: 0; padding: 0; margin: 10px 0; page-break-inside: avoid; }
+  .sx-sigs { margin-top: 40px; }
+}

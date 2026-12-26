@@ -1,0 +1,78 @@
+/* css/routine.js styles — Smart School — My Routine / Edit Routine grid.
+   Scoped under .rt-* and td.Rt so it cannot touch other screen modules.
+   Reuses style.css classes (.card .table .chip .btn .filterbar .row .field .muted). */
+
+/* ---- the weekly grid ---- */
+.rt-grid { font-size: 13px; }
+.rt-grid th.rt-corner,
+.rt-grid th.rt-day {
+  background: var(--green-soft); color: var(--green-deep);
+  font-weight: 800; white-space: nowrap; position: sticky; left: 0; z-index: 1;
+}
+.rt-grid th.rt-day { text-align: left; min-width: 92px; }
+.rt-grid th.rt-per { text-align: center; white-space: nowrap; }
+.rt-per-time { display: block; font-size: 10px; font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.rt-today-tag { display: inline-block; margin-left: 6px; font-size: 10px; font-weight: 700; color: var(--green); text-transform: lowercase; }
+
+.rt-grid td { text-align: center; vertical-align: middle; padding: 8px 6px; min-height: 56px; height: 56px; border-left: 1px solid var(--line); }
+.rt-grid td.Rt { cursor: pointer; }
+.rt-grid td.Rt:hover { background: var(--green-soft); }
+
+.rt-cell-sub { display: block; font-weight: 700; color: var(--ink); font-size: 12.5px; }
+.rt-cell-teacher { display: block; font-size: 11.5px; color: var(--ink); }
+.rt-cell-time { display: block; font-size: 10.5px; font-weight: 500; color: var(--muted); }
+.rt-empty { color: #cbd5d1; }
+
+/* the cell happening right now */
+.rt-grid td.Rt.now { background: var(--green-soft); box-shadow: inset 0 0 0 2px var(--green); }
+.rt-now-chip { position: absolute; margin: 0 0 3px; font-size: 10px; padding: 1px 7px; }
+.rt-grid td.Rt.now { position: relative; }
+
+/* selected cell in edit mode */
+.rt-grid td.Rt.sel { outline: 2px solid var(--green-deep); outline-offset: -2px; background: #fff; box-shadow: 0 0 0 3px rgba(14,122,74,.18); }
+
+/* today row subtle band */
+.rt-grid tbody tr.rt-today { background: #f3faf5; }
+
+.rt-gaps { margin-top: 8px; }
+.rt-gaps-label { font-size: 12px; font-weight: 700; color: var(--muted); margin-right: 4px; }
+
+/* ---- edit panel ---- */
+.rt-slot { font-weight: 700; color: var(--green-deep); margin-bottom: 10px; }
+.rt-panel-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+
+/* ---- bulk tools ---- */
+.rt-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.rt-tool { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fff; }
+.rt-tool-title { font-weight: 700; color: var(--green-deep); margin-bottom: 8px; font-size: 13px; }
+.rt-tool-row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin-bottom: 8px; }
+.rt-tool-row label { margin-bottom: 2px; }
+.rt-tool-row select, .rt-tool-row input { width: auto; min-width: 92px; }
+.rt-tool .btn { width: 100%; }
+.rt-tool-note { font-size: 12px; margin: 10px 0 0; }
+
+/* ---- phone ---- */
+@media (max-width: 720px) {
+  .rt-grid { font-size: 12px; }
+  .rt-grid th.rt-day { min-width: 68px; font-size: 11px; }
+  .rt-grid td { padding: 6px 3px; }
+  .rt-cell-teacher { display: none; }
+  .rt-tools { grid-template-columns: 1fr; }
+}
+
+/* ---- print ---- */
+@media print {
+  @page { size: landscape; margin: 10mm; }
+  .rt-tools, .rt-panel-actions, .rt-slot, .rt-gaps, .rt-tool-note { display: none !important; }
+  .rt-grid td.Rt { cursor: default; }
+  .rt-grid th.rt-corner, .rt-grid th.rt-day { position: static; }
+  .rt-grid { font-size: 10px; width: 100%; table-layout: fixed; }
+  .rt-grid th, .rt-grid td { padding: 4px 2px; word-break: break-word; overflow: hidden; }
+  .rt-grid th.rt-day { min-width: 60px; font-size: 9px; }
+  .rt-cell-sub { font-size: 10px; }
+  .rt-cell-teacher { font-size: 9px; }
+  .rt-cell-time { font-size: 8px; }
+  .reportcard { padding: 0; border: 0; }
+  .reportcard .rc-head { padding-bottom: 6px; margin-bottom: 8px; }
+  .reportcard .rc-head h2 { font-size: 16px; }
+}

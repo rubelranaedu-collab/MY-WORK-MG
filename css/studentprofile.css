@@ -1,0 +1,76 @@
+/* css/studentprofile.css — styles for the Student profile screen (js/screens/students.js).
+   Every selector is scoped under the stp- prefix, so nothing here leaks into
+   another screen. Plain Inter, calm colours, readability first. */
+
+/* ---- profile header: picture beside the facts ---- */
+.stp-head {
+  display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap;
+}
+.stp-head-rows { flex: 1 1 300px; min-width: 0; }
+
+.stp-photo {
+  display: flex; gap: 14px; align-items: flex-start; flex: 0 1 340px; min-width: 0;
+}
+.stp-photo-img {
+  width: 108px; height: 108px; object-fit: cover; flex: 0 0 auto;
+  border-radius: 50%; border: 2px solid var(--line); background: var(--green-soft);
+  box-shadow: var(--shadow);
+}
+.stp-photo-none {
+  width: 108px; height: 108px; flex: 0 0 auto; border-radius: 50%;
+  background: #eef0ef; border: 2px dashed var(--line);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  color: var(--muted); font-size: 12px; line-height: 1.3; padding: 10px;
+}
+.stp-photo-side { flex: 1 1 150px; min-width: 0; }
+.stp-photo-file { display: none; }
+
+/* ---- one-line helper text and inline save messages ---- */
+.stp-hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.stp-lede { margin: 0 0 10px; }
+.stp-slot:not(:empty) { margin-top: 10px; }
+.stp-say { margin: 0; }
+
+/* ---- my notes card ---- */
+.stp-notes-area { min-height: 130px; resize: vertical; line-height: 1.55; }
+.stp-notes-actions { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.stp-notes-state { font-size: 13px; color: var(--muted); }
+.stp-notes-state.saved { color: var(--green-deep); font-weight: 600; }
+
+/* ---- how this student is doing ---- */
+.stp-doing .stp-sub {
+  margin: 20px 0 8px; font-size: 14px; color: var(--green-deep);
+  border-bottom: 1px solid var(--line); padding-bottom: 4px;
+}
+.stp-tiles { margin: 12px 0 6px; }
+.stp-cwhw-row, .stp-ctr-row { gap: 8px; }
+
+/* ---- exam trend chart (inline SVG, no library) ---- */
+.stp-chart { margin-top: 6px; }
+.stp-chart-svg {
+  display: block; width: 100%; height: auto; max-width: 720px;
+  font-family: 'Inter', system-ui, 'Segoe UI', Arial, sans-serif;
+}
+.stp-grid { stroke: var(--line); stroke-width: 1; }
+.stp-axis { stroke: #cfd6d2; stroke-width: 1.5; }
+.stp-line { fill: none; stroke: var(--green); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.stp-dot { fill: var(--green-deep); stroke: #fff; stroke-width: 1.5; }
+.stp-vlab { font-size: 12px; font-weight: 700; fill: var(--green-deep); }
+.stp-ylab { font-size: 11px; fill: var(--muted); }
+.stp-xlab { font-size: 12px; font-weight: 600; fill: var(--ink); }
+.stp-xlab2 { font-size: 10px; fill: var(--muted); }
+.stp-cap { font-size: 10px; fill: var(--muted); }
+
+/* ---- phone: keep the picture block and the chart readable, not crowded ---- */
+@media (max-width: 720px) {
+  .stp-head { gap: 14px; }
+  .stp-photo { flex: 1 1 100%; }
+  .stp-photo-img, .stp-photo-none { width: 88px; height: 88px; }
+  .stp-chart-svg { max-width: 100%; }
+  .stp-notes-area { min-height: 110px; }
+}
+
+@media print {
+  .stp-photo-side, .stp-photo-file, .stp-notes-actions, .stp-slot { display: none !important; }
+  .stp-doing, .stp-notes-card { page-break-inside: avoid; }
+}

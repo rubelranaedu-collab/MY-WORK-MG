@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exam Manager · AFSCM Ideal School</title>
+<link rel="icon" type="image/png" href="assets/logo-mark.png">
+<link rel="stylesheet" href="style.css?b=2.46.0">
+<link rel="stylesheet" href="css/examextra.css?b=2.46.0">
+<link rel="stylesheet" href="css/examsearch.css?b=2.46.0">
+<link rel="stylesheet" href="css/seatplan.css?b=2.46.0">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="index.html" title="Dashboard">
+      <img class="brand-logo" src="assets/logo-mark.png" alt="School logo" id="brandLogo">
+      <span class="brand-text"><b id="brandName">AFSCM Ideal School</b><small>My workspace · <span id="brandMe">Rubel Rana</span></small></span>
+    </a>
+    <nav class="menu">
+      <div class="menu-item"><a class="menu-tab" href="index.html">Today</a></div>
+      <div class="menu-item"><a class="menu-tab" href="students.html">School & Tasks</a></div>
+      <div class="menu-item"><a class="menu-tab" href="academics.html">Academics</a></div>
+      <div class="menu-item active"><a class="menu-tab" href="exams.html">Exam Manager</a></div>
+      <div class="menu-item"><a class="menu-tab" href="routine.html">Routine & Tools</a></div>
+      <div class="menu-item"><a class="menu-tab" href="finance.html">Finance</a></div>
+      <div class="menu-item"><a class="menu-tab" href="tools.html">Tools & Admin</a></div>
+    </nav>
+    <div class="topbar-right">
+      <div class="gsearch">
+        <input type="text" id="gsearchInput" placeholder="Search: a student, a class, a menu…" autocomplete="off" spellcheck="false">
+        <div class="gsearch-pop" id="gsearchPop"></div>
+      </div>
+    </div>
+  </header>
+  <div class="offline-bar" id="offlineBar" style="display:none"></div>
+  <div class="subnav"></div>
+  <main class="main">
+    <div id="screen"><div class="loading">Loading...</div></div>
+  </main>
+  <footer class="appfoot">
+    <span id="footName">AFSCM Ideal School</span> · Teacher workspace for <span id="footMe">Rubel Rana</span>
+    <span class="foot-right">© 2026 · made for my own teaching · <span class="buildstamp"></span></span>
+  </footer>
+  <div id="busy" class="busy" style="display:none">Working...</div>
+</div>
+<script src="js/data.js?b=2.46.0"></script>
+<script src="js/ui.js?b=2.46.0"></script>
+<script src="js/math.js?b=2.46.0"></script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+<script src="js/registry.js?b=2.46.0"></script>
+<script src="js/screens/exams.js?b=2.46.0"></script>
+<script src="js/screens/examops.js?b=2.46.0"></script>
+<script src="js/screens/examextra.js?b=2.46.0"></script>
+<script src="js/screens/examsearch.js?b=2.46.0"></script>
+<script src="js/screens/seatplan.js?b=2.46.0"></script>
+<script src="js/screens/reports.js?b=2.46.0"></script>
+<script src="js/screens/quiz.js?b=2.46.0"></script>
+<script src="js/screens/leaderboard.js?b=2.46.0"></script>
+<script src="js/main.js?b=2.46.0"></script>
+</body>
+</html>

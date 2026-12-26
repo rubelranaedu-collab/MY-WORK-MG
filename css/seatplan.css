@@ -1,0 +1,84 @@
+/* css/seatplan.css — Seat Planner: desk grid, drag-and-drop pool, save bar.
+   Every new selector is scoped under .Sp / #Sp_ so other modules stay clean. */
+
+.Sp-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+.Sp-leftcol { min-width: 0; }
+.Sp-rightcol { min-width: 0; }
+
+/* sticky save bar */
+.Sp-savebar {
+  position: sticky; bottom: 10px; z-index: 20;
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 8px 12px; margin: 10px 0; box-shadow: 0 8px 22px rgba(15, 30, 22, .12);
+}
+
+/* stage + room orientation */
+.Sp-stage {
+  background: var(--green-deep); color: #fff; text-align: center;
+  font-weight: 700; letter-spacing: .06em; border-radius: 10px; padding: 8px 10px;
+}
+.Sp-backnote { text-align: center; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
+.Sp-hint { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+
+/* desk grid */
+.Sp-grid { display: grid; gap: 8px; }
+.Sp-desk {
+  border: 2px dashed var(--line); border-radius: 10px; background: var(--card);
+  min-height: 76px; padding: 6px 5px; text-align: center; cursor: pointer;
+  transition: border-color .12s, background .12s;
+}
+.Sp-desk:hover { border-color: var(--green); }
+.Sp-desk.Sp-occ { border-style: solid; border-color: var(--green); background: var(--green-soft); }
+.Sp-desk.Sp-over { border-color: var(--green-deep); background: #d8ecdf; border-style: solid; }
+.Sp-item.pick, .Sp-desk.pick, .Sp.pick { outline: 3px solid var(--warn); outline-offset: 1px; }
+.Sp-seat-id { font-size: 11px; font-weight: 800; color: var(--muted); }
+.Sp-desk.Sp-occ .Sp-seat-id { color: var(--green-deep); }
+.Sp-desk-name { font-size: 12.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.Sp-desk-roll { font-size: 11px; color: var(--muted); }
+
+/* roster pool */
+.Sp-pooltools input { max-width: 100%; }
+.Sp-pool {
+  border: 2px dashed var(--line); border-radius: var(--radius);
+  max-height: 460px; overflow: auto; padding: 8px; margin-top: 10px; background: var(--bg);
+}
+.Sp-pool.Sp-over { border-color: var(--green); background: var(--green-soft); }
+.Sp-item {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 10px; margin-bottom: 6px; cursor: grab;
+}
+.Sp-item:last-child { margin-bottom: 0; }
+.Sp-item:hover { border-color: var(--green); }
+.Sp-item.Sp-seated { opacity: .55; background: #f1f3f2; }
+.Sp-item.Sp-seated:hover { opacity: .8; }
+.Sp-item.pick { outline: 3px solid var(--warn); outline-offset: 1px; }
+.Sp-item-name { font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+
+/* auto-arrange warning */
+.Sp-note-amber {
+  background: #fef3e7; color: #9a5b06; border: 1px solid #f3cf9a;
+  border-radius: 10px; padding: 10px 12px; margin-top: 12px; font-size: 13px;
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between;
+}
+
+.Sp-roombtn { display: flex; flex-direction: column; align-items: flex-start; width: 100%; white-space: normal; text-align: left; gap: 5px; margin: 8px 0; padding: 14px 16px; }
+.Sp-roomcap { color: var(--muted); font-size: 13px; font-weight: 400; }
+.Sp-capnum { display: flex; align-items: center; min-height: 46px; padding: 8px 14px; border-left: 4px solid var(--green); border-radius: 6px; background: var(--green-soft); font-weight: 800; color: var(--green-deep); font-variant-numeric: tabular-nums; }
+.Sp-pooltools .filterbar { padding: 8px 0; gap: 6px; }
+.Sp-pooltools select { max-width: 100%; }
+
+@media (max-width: 720px) {
+  .Sp-layout { grid-template-columns: 1fr; }
+  .Sp-savebar { bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
+  .Sp-desk { min-height: 64px; }
+  .Sp-desk-name { font-size: 11px; }
+  .Sp-desk-roll { font-size: 10px; }
+  .Sp-pool { max-height: 320px; }
+}
+
+@media print {
+  .Sp-savebar, .Sp-pooltools, .Sp-note-amber, .noprint { display: none !important; }
+  .Sp-layout { display: block; }
+}

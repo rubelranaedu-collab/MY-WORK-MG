@@ -1,0 +1,124 @@
+/* css/leaderboard.css — MCQ Leaderboard board + public live view + Spin Wheel.
+   Every new selector is scoped under .lb- / .sp- so no other screen is touched.
+   Base look (card, table, chip, stat, filterbar, btn) comes from style.css. */
+
+/* ---------- live ticker strip ---------- */
+.lb-ticker {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--green-deep); color: #fff;
+  border: 1px solid var(--green); border-radius: 999px;
+  padding: 7px 14px; margin: 10px 0 4px; overflow: hidden;
+}
+.lb-ticker-tag {
+  flex: 0 0 auto; background: var(--green); color: #fff;
+  font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+  padding: 3px 10px; border-radius: 999px;
+}
+.lb-ticker-line {
+  flex: 1 1 auto; font-size: 13px; font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ---------- filter bar + link box ---------- */
+.lb-filters label, .sp-filters label { margin-bottom: 2px; }
+.lb-filters .filterbar, .sp-filters .filterbar { align-items: flex-end; }
+.lb-link {
+  width: 100%; font-size: 12px; color: var(--muted); background: #fafbfa;
+  border-style: dashed; margin: 4px 0 0;
+}
+.lb-link-inline { font-size: 12px; color: var(--muted); word-break: break-all; }
+.lb-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.lb-shown { margin: 0 0 8px; }
+
+/* ---------- board ---------- */
+.lb-board .tablewrap { overflow-x: auto; }
+.lb-board table { min-width: 720px; }
+.lb-board td { white-space: nowrap; }
+.lb-stats .stat span { white-space: nowrap; }
+.lb-stats .stat b { font-size: 22px; }
+.lb-top-1 { background: linear-gradient(90deg, rgba(217, 119, 6, .16), #fff 60%); }
+.lb-top-2 { background: linear-gradient(90deg, rgba(107, 114, 128, .14), #fff 60%); }
+.lb-top-3 { background: linear-gradient(90deg, rgba(180, 83, 9, .12), #fff 60%); }
+
+/* ---------- clean public board (shared link / TV / phone) ---------- */
+.lb-pub-head { text-align: center; margin: 6px 0 14px; }
+.lb-pub-school {
+  font-size: 20px; font-weight: 800; color: var(--green-deep);
+  text-transform: uppercase; letter-spacing: .02em;
+}
+.lb-pub-title {
+  font-size: 30px; font-weight: 800; margin-top: 4px;
+  border: 0; padding: 0;
+}
+.lb-pub-filters { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.lb-board-pub table { min-width: 640px; font-size: 18px; }
+.lb-board-pub th { font-size: 12px; padding: 12px 14px; }
+.lb-board-pub td { padding: 13px 14px; }
+.lb-board-pub .chip { font-size: 13px; padding: 5px 12px; }
+
+/* ---------- print page (also used by the CSV fallback window) ---------- */
+.lb-print { max-width: 760px; margin: 0 auto; }
+.lb-print table { width: 100%; font-size: 12px; }
+.lb-print th, .lb-print td { padding: 6px 8px; }
+
+/* ---------- spin wheel ---------- */
+.sp-card .card-body { overflow: visible; }
+.sp-grid { display: grid; grid-template-columns: minmax(280px, 460px) minmax(240px, 1fr); gap: 18px; align-items: start; }
+.sp-wheel-col { text-align: center; }
+.sp-wheel-wrap { position: relative; display: inline-block; }
+.sp-canvas {
+  width: 100%; max-width: 440px; height: auto;
+  border-radius: 50%; border: 8px solid var(--green-deep); background: var(--card);
+  box-shadow: 0 10px 24px rgba(15, 30, 22, .18);
+}
+.sp-pointer {
+  position: absolute; top: 50%; right: -18px; transform: translateY(-50%);
+  width: 0; height: 0; border-top: 16px solid transparent; border-bottom: 16px solid transparent;
+  border-right: 32px solid var(--danger); filter: drop-shadow(-2px 2px 2px rgba(0, 0, 0, .25)); z-index: 2;
+}
+.sp-wheel-note { min-height: 18px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.sp-spin-row { margin-top: 10px; }
+.sp-spin { font-size: 17px; padding: 12px 34px; border-radius: 999px; }
+.sp-roster-col .card { margin: 0; max-height: 460px; overflow: auto; }
+.sp-names { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 10px 0; }
+.sp-picks .list-row { padding: 8px 0; }
+
+/* winner panel */
+.sp-winner {
+  background: linear-gradient(135deg, var(--green), var(--green-deep));
+  color: #fff; border-radius: var(--radius); padding: 18px 20px; margin: 14px 0;
+  text-align: center; box-shadow: 0 8px 18px rgba(15, 30, 22, .2);
+  animation: LbPop .45s cubic-bezier(.18, .89, .32, 1.28) both;
+}
+.sp-winner-tag { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; opacity: .85; }
+.sp-winner-name { font-size: 30px; font-weight: 800; margin: 4px 0 2px; }
+.sp-winner-sub { font-size: 14px; opacity: .92; }
+.sp-winner-actions { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
+.sp-winner-actions .btn { background: #fff; color: var(--green-deep); border: 0; }
+.sp-winner-actions .btn.ghost { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .6); }
+@keyframes LbPop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+/* ---------- phone ---------- */
+@media (max-width: 720px) {
+  .lb-filters .filterbar, .sp-filters .filterbar { flex-direction: column; align-items: stretch; }
+  .lb-filters .filterbar select, .sp-filters .filterbar select { width: 100%; min-width: 0; }
+  .lb-actions .btn { flex: 1 1 auto; }
+  .lb-pub-title { font-size: 22px; }
+  .lb-board-pub table { font-size: 15px; }
+  .sp-grid { grid-template-columns: 1fr; }
+  .sp-canvas { max-width: 100%; border-width: 5px; }
+  .sp-pointer { right: -12px; border-top-width: 12px; border-bottom-width: 12px; border-right-width: 24px; }
+  .sp-winner-name { font-size: 24px; }
+  .sp-roster-col .card { max-height: 300px; }
+}
+
+/* ---------- print: only the board ---------- */
+@media print {
+  .lb-ticker, .lb-filters, .lb-link, .lb-actions, .sp-filters, .sp-wheel-wrap,
+  .sp-canvas, .sp-pointer, .sp-spin-row, .sp-wheel-note, .sp-roster-col,
+  .sp-picks, .sp-winner-actions, .noprint { display: none !important; }
+  .lb-board .tablewrap { border: 0; overflow: visible; }
+  .lb-board table { min-width: 0; font-size: 12px; }
+  .lb-top-1, .lb-top-2, .lb-top-3 { background: #fff; }
+  @page { size: A4 portrait; margin: 14mm; }
+}
