@@ -433,28 +433,65 @@ function ctChapOpts(chapters, L, classVal, subjectId) {
     .concat([{ value: CT_NEW_CHAPTER, label: '+ Add a new chapter…' }]);
 }
 
+/* Pack/unpack Test Type + Topic + Note into the existing `note` column
+   so no Supabase schema migration is required. */
+var CT_TYPES = [
+  'Chapter test',
+  'Micro test',
+  'Class test (CT)',
+  'Quiz',
+  'Model test',
+  'Oral / Viva',
+  'Practical'
+];
+function ctParseMeta(raw) {
+  var s = String(raw || '').trim();
+  var out = { type: 'Chapter test', topic: '', note: '' };
+  if (!s) return out;
+  var m = s.match(/^\[([^\]]+)\]\s*(.*)$/s);
+  if (m && CT_TYPES.indexOf(m[1].trim()) >= 0) {
+    out.type = m[1].trim();
+    s = m[2].trim();
+  }
+  var parts = s.split(/\s*\|\|\s*/);
+  out.topic = (parts[0] || '').trim();
+  out.note = (parts.slice(1).join(' || ') || '').trim();
+  return out;
+}
+function ctPackMeta(type, topic, note) {
+  var t = String(type || 'Chapter test').trim();
+  var tp = String(topic || '').trim();
+  var nt = String(note || '').trim();
+  var body = tp + (nt ? ' || ' + nt : '');
+  if (t && t !== 'Chapter test') return '[' + t + '] ' + body;
+  return body;
+}
+
 function ctTestModal(L, chapters, test, clsFilter) {
   var myCls = scopeClasses(L.classes);
   var firstCls = myCls.filter(function (c) { return !clsFilter || clsFilterMatch(L.classes, clsFilter, c.id); })[0] || myCls[0] || null;
   var classId = test ? test.class_id : (firstCls ? firstCls.id : '');
   var subjectId = test ? (test.subject_id || '') : '';
+  var meta = ctParseMeta(test ? test.note : '');
 
   var fields = [
+    { name: 'test_type', label: 'Test type', options: CT_TYPES.map(function (t) { return { value: t, label: t }; }) },
     { name: 'title', label: 'Test name *', type: 'text', placeholder: 'e.g. CT-1 · Chapter 3' },
     { name: 'date', label: 'Test date', type: 'date', default: ymd() },
     { name: 'class_id', label: 'Class and section *', options: myCls.map(function (c) { return { value: c.id, label: clsName(c) }; }) },
     { name: 'subject_id', label: 'Subject *', options: acadSubjectOpts(L, classId, '— Pick a subject —') },
     { name: 'chapter_id', label: 'Chapter', options: ctChapOpts(chapters, L, classId, subjectId) },
+    { name: 'topic', label: 'Topic (shown on Student Report)', type: 'text', placeholder: 'e.g. Venn diagrams, Chords and arcs' },
     { name: 'full_mark', label: 'Full marks (typed once for the whole test)', type: 'number', number: true, default: 25 },
     { name: 'pass_pct', label: 'Pass at % — anything below this is F', type: 'number', number: true, default: gradePassMin() },
-    { name: 'note', label: 'Topic / note (e.g. Venn diagrams, Chords and arcs)', type: 'textarea' }
+    { name: 'note', label: 'Extra note (optional)', type: 'textarea' }
   ];
 
   var data = test ? {
-    title: test.title || '', date: test.date || '', class_id: test.class_id || '',
+    test_type: meta.type, title: test.title || '', date: test.date || '', class_id: test.class_id || '',
     subject_id: test.subject_id || '', chapter_id: test.chapter_id || '',
-    full_mark: Number(test.full_mark) || 0, pass_pct: Number(test.pass_pct) || gradePassMin(), note: test.note || ''
-  } : { date: ymd(), class_id: classId, pass_pct: gradePassMin(), full_mark: 25 };
+    topic: meta.topic, full_mark: Number(test.full_mark) || 0, pass_pct: Number(test.pass_pct) || gradePassMin(), note: meta.note
+  } : { test_type: 'Chapter test', date: ymd(), class_id: classId, pass_pct: gradePassMin(), full_mark: 25 };
 
   var bg = modal(test ? 'Edit chapter test' : 'New chapter test', acadFormHtml(fields, data), async function (box) {
     var v = readForm(box, fields);
@@ -467,7 +504,8 @@ function ctTestModal(L, chapters, test, clsFilter) {
     var row = {
       title: String(v.title).trim(), date: v.date || '', class_id: v.class_id, subject_id: v.subject_id,
       chapter_id: acadNull(v.chapter_id === CT_NEW_CHAPTER ? '' : v.chapter_id),
-      full_mark: full, pass_pct: Number(v.pass_pct) || gradePassMin(), note: v.note || ''
+      full_mark: full, pass_pct: Number(v.pass_pct) || gradePassMin(),
+      note: ctPackMeta(v.test_type, v.topic, v.note)
     };
     var me = await meTeacher();
     if (test) {

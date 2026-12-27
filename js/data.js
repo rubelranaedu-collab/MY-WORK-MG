@@ -246,7 +246,7 @@ async function settingSetMany(pairs) {
    plan, duty, admit cards, copies, room reports) want the NAME once and take
    their dates from exam_schedules instead — that table has a period column,
    which is what allows two exams to sit on the same day. */
-var EXAM_NAME_SUGGEST = ['Half Yearly', 'Annual', 'Test Examination', 'Model Test', 'Pre-Test', 'CT-1', 'CT-2', 'CT-3'];
+var EXAM_NAME_SUGGEST = ['CT-1', 'CT-2', 'Half Yearly', 'Annual', 'Pre-Test', 'Test', 'Model Test-1', 'Model Test-2'];
 
 /* Group id: lower-case, and every run of spaces/punctuation becomes one dash so
    the id survives the url hash untouched ("Half Yearly" -> "half-yearly"). */

@@ -263,6 +263,7 @@ async function renderChapters(holder, params) {
           '<button class="btn small ghost" data-go="chaptertest" data-cls="' + esc(g.rows[0].class_id) + '" data-subj="' + esc(g.rows[0].subject_id) + '">Tests</button>' +
           '<details class="act-menu"><summary class="btn small ghost">⋯</summary>' +
             '<div class="act-menu-pop">' +
+              '<button class="btn small ghost" data-act="subch" data-key="' + esc(g.key) + '">+ Sub-chapters</button>' +
               '<button class="btn small ghost" data-act="dates" data-key="' + esc(g.key) + '">Dates</button>' +
               '<button class="btn small ghost" data-act="edit" data-key="' + esc(g.key) + '">Rename</button>' +
               '<button class="btn small danger" data-act="del" data-key="' + esc(g.key) + '">Delete</button>' +
@@ -440,6 +441,14 @@ async function renderChapters(holder, params) {
         body += '<p class="sub" style="margin-top:10px"><b>Note — no tests yet under:</b> ' + esc(noTestChaps.join(', ')) + '</p>';
       }
       lpPrintWindow('Chapter Test Report (' + chosen.length + ' chapters)', body);
+    },
+    subch: function (t) {
+      var g = groupOf(t);
+      if (g && typeof window.sylOpenBulkSubModal === 'function') {
+        window.sylOpenBulkSubModal(g.rows.map(function (r) { return { id: r.id, title: g.title, order_no: g.order_no }; }));
+      } else {
+        showToast('Open Syllabus once to load sub-chapter tools.', 'warning');
+      }
     },
     dates: function (t) { var g = groupOf(t); if (g) acadChapterDatesModal(L, g); },
     edit: function (t) { var g = groupOf(t); if (g) acadChapterRenameModal(L, g); },

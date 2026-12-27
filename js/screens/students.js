@@ -1213,7 +1213,11 @@ async function renderStudentProfileScreen(holder, params) {
   var promoteBtn = q('[data-act="promote-stu"]', holder);
   if (promoteBtn) promoteBtn.onclick = function () { openPromoteForm(L, stu); };
   var printBtn = q('[data-act="print-profile"]', holder);
-  if (printBtn) printBtn.onclick = function () { printStudentProfile(stu, holder, profSess); };
+  if (printBtn) printBtn.onclick = async function () {
+    var school = null;
+    try { school = await getSchool(); } catch (e) { school = null; }
+    printStudentProfile(stu, holder, profSess, school);
+  };
 
   // picture: pick -> shrinkImage (260 px, about 20 KB) -> save -> re-render with the size
   var photoBtn = q('[data-act="photo-pick"]', holder);
@@ -1593,9 +1597,10 @@ async function renderCwhwEntryView(holder, L, entries, entry) {
 }
 
 /* ============ PRINT STUDENT PROFILE ============ */
-function printStudentProfile(stu, holder, profSess) {
+function printStudentProfile(stu, holder, profSess, school) {
   var base = appBaseUrl();
   var sessLbl = (!profSess || profSess === 'all') ? 'All years' : 'Session ' + profSess;
+  var schName = (typeof schoolName === 'function' && school) ? schoolName(school) : 'AFSCM Ideal School';
   var logo = window.__schoolLogo || '';
   var w = window.open('', '_blank');
   var cards = qa('.card', holder);
@@ -1608,42 +1613,46 @@ function printStudentProfile(stu, holder, profSess) {
     '<style>' +
     '@page{size:A4;margin:10mm}' +
     '*{box-sizing:border-box}' +
-    'body{background:#fff !important;padding:10px;margin:0;color:#111827;font-family:Inter,"Segoe UI",Arial,sans-serif;font-size:11.5px;line-height:1.4}' +
-    '.pf-hdr{display:flex;align-items:center;gap:12px;border-bottom:2.5px solid #0e6f4a;padding-bottom:8px;margin-bottom:12px}' +
-    '.pf-logo{width:46px;height:46px;border-radius:50%;object-fit:cover;border:1px solid #cbd5e1;flex:0 0 auto}' +
-    '.pf-hdr-txt{flex:1;min-width:0}' +
-    '.pf-hdr-txt h1{margin:0;font-size:17px;color:#0b5539;letter-spacing:.01em}' +
-    '.pf-hdr-txt p{margin:2px 0 0;font-size:11px;color:#475569}' +
-    '.card{border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px;margin-bottom:10px;box-shadow:none;break-inside:avoid;page-break-inside:avoid;background:#fff}' +
-    '.card>h2,.card>h3{margin:0 0 8px;font-size:13px;color:#065f46;border-bottom:1px solid #d1fae5;padding-bottom:4px}' +
-    /* Fix overlap: .stp-photo is a flex wrapper, NOT the <img> itself */
-    '.stp-head{display:flex;gap:16px;align-items:flex-start;flex-wrap:nowrap}' +
+    'body{background:#fff !important;padding:8px;margin:0;color:#111827;font-family:Inter,"Segoe UI",Arial,sans-serif;font-size:11px;line-height:1.35}' +
+    '.pf-hdr{display:flex;align-items:center;gap:12px;border-bottom:3px double #0e6f4a;padding-bottom:6px;margin-bottom:10px}' +
+    '.pf-logo{width:48px;height:48px;border-radius:50%;object-fit:cover;border:1px solid #cbd5e1;flex:0 0 auto}' +
+    '.pf-hdr-txt{flex:1;min-width:0;text-align:center}' +
+    '.pf-sch{font-size:17px;font-weight:800;color:#0e6f4a;text-transform:uppercase;letter-spacing:.02em;line-height:1.15}' +
+    '.pf-hdr-txt h1{margin:2px 0 0;font-size:13.5px;color:#1f2937}' +
+    '.pf-hdr-txt p{margin:2px 0 0;font-size:10.5px;color:#475569}' +
+    /* Allow cards to flow naturally right after student info — NO blank gap on page 1 */
+    '.card{border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;margin-bottom:8px;box-shadow:none;background:#fff;break-inside:auto !important;page-break-inside:auto !important}' +
+    '.card>h2,.card>h3{margin:0 0 6px;font-size:12.5px;color:#065f46;border-bottom:1px solid #d1fae5;padding-bottom:3px;break-after:avoid;page-break-after:avoid}' +
+    '.stp-doing,.stp-notes-card{break-inside:auto !important;page-break-inside:auto !important}' +
+    '.stp-head{display:flex;gap:14px;align-items:flex-start;flex-wrap:nowrap}' +
     '.stp-photo{display:flex;flex:0 0 auto;width:auto !important;height:auto !important;border:0 !important}' +
-    '.stp-photo-img,.stp-photo-none{width:84px !important;height:84px !important;border-radius:8px !important;object-fit:cover;border:1.5px solid #cbd5e1}' +
+    '.stp-photo-img,.stp-photo-none{width:76px !important;height:76px !important;border-radius:8px !important;object-fit:cover;border:1.5px solid #cbd5e1}' +
     '.stp-head-rows{flex:1 1 auto;min-width:0}' +
     '.stp-photo-side,.stp-photo-file,.stp-notes-actions,.stp-slot,.btn,button,input[type=file]{display:none !important}' +
-    '.list-row{display:flex;justify-content:space-between;gap:12px;padding:3px 0;border-bottom:1px solid #e5e7eb;font-size:11.5px}' +
+    '.list-row{display:flex;justify-content:space-between;gap:12px;padding:2.5px 0;border-bottom:1px solid #e5e7eb;font-size:11px}' +
     '.list-row span{min-width:0;overflow-wrap:anywhere}' +
-    '.stats{display:grid !important;grid-template-columns:repeat(4,1fr) !important;gap:8px !important;margin:8px 0 !important}' +
-    '.stat{padding:7px 8px !important;border:1px solid #cbd5e1 !important;border-radius:6px;text-align:center;background:#f8fafc}' +
-    '.stat b,.stat .n{display:block;font-size:15px !important;line-height:1.2;margin:0}' +
-    '.stat span,.stat .l{font-size:9.5px !important;color:#475569;text-transform:uppercase}' +
+    '.stats{display:grid !important;grid-template-columns:repeat(4,1fr) !important;gap:6px !important;margin:6px 0 !important}' +
+    '.stat{padding:6px 7px !important;border:1px solid #cbd5e1 !important;border-radius:5px;text-align:center;background:#f8fafc;break-inside:avoid}' +
+    '.stat b,.stat .n{display:block;font-size:14.5px !important;line-height:1.2;margin:0}' +
+    '.stat span,.stat .l{font-size:9px !important;color:#475569;text-transform:uppercase}' +
     '.tablewrap{max-height:none !important;overflow:visible !important;border:0 !important;box-shadow:none !important}' +
     '.tablewrap table,.table{width:100%;border-collapse:collapse;font-size:10.5px;table-layout:auto}' +
-    '.table th,.table td{position:static !important;padding:4px 6px !important;border:1px solid #cbd5e1 !important;text-align:left;vertical-align:top;overflow-wrap:anywhere}' +
+    '.table tr{break-inside:avoid;page-break-inside:avoid}' +
+    '.table th,.table td{position:static !important;padding:3px 5px !important;border:1px solid #cbd5e1 !important;text-align:left;vertical-align:top;overflow-wrap:anywhere}' +
     '.table th{background:#ecfdf5 !important;color:#064e3b;font-weight:700}' +
     '.table tbody tr:nth-child(even){background:#f8fafc}' +
     '.chip{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600;border:1px solid #cbd5e1}' +
-    '.stp-notes-area{border:1px solid #cbd5e1;background:#f8fafc;width:100%;min-height:48px;font-size:11px;padding:6px;border-radius:4px}' +
-    '.stp-chart-svg{max-width:100%;height:auto}' +
-    '.pf-sigs{display:flex;justify-content:space-between;margin-top:26px;padding:0 12px;font-size:10.5px;font-weight:600;color:#334155}' +
+    '.stp-notes-area{border:1px solid #cbd5e1;background:#f8fafc;width:100%;min-height:42px;font-size:10.5px;padding:5px;border-radius:4px}' +
+    '.stp-chart-svg{max-width:100%;height:auto;max-height:200px}' +
+    '.pf-sigs{display:flex;justify-content:space-between;margin-top:24px;padding:0 12px;font-size:10.5px;font-weight:600;color:#334155;break-inside:avoid}' +
     '.pf-sigs div{width:165px;text-align:center;border-top:1px solid #334155;padding-top:4px}' +
-    '@media print{body{padding:0}.card{break-inside:avoid}}' +
+    '@media print{body{padding:0}.card{break-inside:auto !important;page-break-inside:auto !important}}' +
     '</style></head><body>';
 
   html += '<div class="pf-hdr">' +
     (logo ? '<img class="pf-logo" src="' + esc(logo) + '" alt="">' : '') +
     '<div class="pf-hdr-txt">' +
+      '<div class="pf-sch">' + esc(schName) + '</div>' +
       '<h1>' + esc(stu.name) + ' — Student Profile</h1>' +
       '<p>' + esc(sessLbl) + (stu.roll ? ' · Roll ' + esc(stu.roll) : '') + ' · Printed ' + esc(ymd()) + '</p>' +
     '</div>' +

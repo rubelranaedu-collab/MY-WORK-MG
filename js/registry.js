@@ -25,6 +25,7 @@ var HTML_FILES = {
   'classes': 'academics.html',
   'subjects': 'academics.html',
   'chapters': 'academics.html',
+  'syllabus': 'academics.html',
   'chaptertest': 'academics.html',
   'chapterhub': 'academics.html',
   'chapterperf': 'academics.html',
@@ -73,7 +74,7 @@ var NAV_GROUPS = [
   { label: 'School & Tasks', items: [
     ['students', 'Roster'], ['profile', 'Student profile'], ['attendance', 'Attendance'], ['dailysubmission', 'Daily CW/HW'], ['cwhwreport', 'CW/HW Report'], ['studentcwhwreport', 'Student CW/HW'], ['whatsappparent', 'WhatsApp Parent'], ['cwhw', 'CW / HW assignments'], ['classsession', 'Rate class'] ] },
   { label: 'Academics', items: [
-    ['classes', 'Classes & sections'], ['subjects', 'Subjects'], ['chapters', 'Chapters'],
+    ['classes', 'Classes & sections'], ['subjects', 'Subjects'], ['chapters', 'Chapters'], ['syllabus', 'Syllabus'],
     ['chaptertest', 'Chapter test'],
     ['chapterhub', 'Chapter Hub'], ['chapterperf', 'Chapter Performance'],
     ['lessonplans', 'Lesson plans'], ['mymaterials', 'My materials'], ['routine', 'My Routine'], ['schoolroutine', 'School Routine'],

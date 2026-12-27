@@ -53,12 +53,14 @@ var MANUAL_INFO = {
     keywords: ['student entry', 'add student', 'new student', 'admission', 'roster', 'roll', 'name', 'guardian phone', 'list of students', 'edit student', 'archive', 'inactive', 'left school', 'status', 'photo', 'add class', 'section missing', 'not my class']
   },
   profile: {
-    what: 'Everything about one student on one page',
-    does: ['Student chooser dropdown', 'Edit profile button', 'Status button (Active / Inactive / Left / Removed)',
-      'Attendance summary (present / absent / late / rate)',
-      'CW/HW record with marks', 'Exam results per exam with grades',
-      'Tuition / ledger lines against the student'],
-    keywords: ['student profile', 'student summary', 'record', 'result', 'marks', 'attendance', 'tuition', 'guardian', 'single student', 'percentage']
+    what: 'Everything about one student on one page — filtered by Session/Report year',
+    does: ['Student chooser dropdown, Class filter, and Report year (Session) dropdown (2026, 2027, ..., All years)',
+      'Print profile button — official school header with logo, zero-overlap compact A4 layout, and signature lines',
+      'CW/HW Done %, Missed %, CA / CT Avg %, and Chapter tests summary strip',
+      'Edit profile, Promote, and Status buttons (Active / Inactive / Left / Removed)',
+      'Attendance summary, Conduct / Behaviour, Extra support, CW/HW records, Chapter tests, and Term exams',
+      'Daily CW/HW supports 0–4 rating scale (0=Not done, 1=Poor, 2=Moderate, 3=Good, 4=Completed)'],
+    keywords: ['student profile', 'student summary', 'record', 'result', 'marks', 'attendance', 'guardian', 'single student', 'percentage', 'session', 'year', 'print profile', '0-4', 'scale']
   },
   attendance: {
     what: 'Mark who came to class each day',
@@ -86,32 +88,39 @@ var MANUAL_INFO = {
       'Class filter', 'Edit / Delete'],
     keywords: ['subject', 'add subject', 'paper', 'full marks', 'mcq full', 'cq full', 'practical', 'short code', 'syllabus subject']
   },
+  syllabus: {
+    what: 'Manage term-wise Syllabus, split chapters into sub-chapters (1.1, 1.2…), set the running term, and define mark distribution',
+    does: ['Running Term selector (CT-1, Half-Yearly, CT-2, Annual)',
+      '+ Sub-chapter button under every chapter (e.g. 1.1, 1.2) — delete anytime',
+      '4-Term checklist matrix (CT-1 | Half-Yearly | CT-2 | Annual) — tick as many terms as needed per chapter or sub-chapter',
+      'Mark Distribution editor per Class + Subject + Term (MCQ, CQ, Practical, CA/CT, CW/HW) with Auto-Total',
+      'Live Lesson Plan sync badge (Plan: Xd) linking straight to Lesson plans',
+      'Print syllabus button — prints clean A4 syllabus + mark distribution table'],
+    keywords: ['syllabus', 'sub-chapter', 'sub chapter', '1.1', '1.2', 'running term', 'term', 'ct-1', 'half-yearly', 'ct-2', 'annual', 'mark distribution', 'lesson plan sync']
+  },
   chapters: {
-    what: 'Track syllabus chapters: planned, ongoing, done',
+    what: 'Track syllabus chapters: planned, ongoing, done — with NINE ↔ TEN auto-sync',
     does: ['+ Add chapter (class, subject, title, order, start / end date)',
-      'Class + Subject filters', 'Progress bar and done / ongoing / planned chips',
-      'Mark Ongoing / Done one-click button', 'Edit / Delete'],
-    keywords: ['chapter', 'syllabus', 'progress', 'completion', 'ongoing', 'done', 'topic list', 'start date']
+      'Auto-sync to paired SSC class (NINE ↔ TEN) checkbox when adding a chapter to NINE or TEN',
+      'Sync NINE ↔ TEN button — copies missing chapters both ways without duplicates',
+      'Checklist + Select all + Print selected — prints a side-by-side matrix of all tests under checked chapters (Total, %, Rank, Average, Highest)',
+      'Quick status filter chips: All, Ongoing, Done, Has tests, No tests',
+      'Natural numeric sorting (Chapter 1, 2, ..., 10, 11)',
+      'Class + Subject filters, Progress bar, Hub, Tests, and ⋯ menu (Dates, Rename, Delete)'],
+    keywords: ['chapter', 'syllabus', 'progress', 'completion', 'ongoing', 'done', 'topic list', 'start date', 'sync', 'nine', 'ten', 'combined print', 'checklist']
   },
   chaptertest: {
-    what: 'Chapter tests (CA): make the test, enter the marks once, print the marksheet',
-    does: ['+ New chapter test (name, date, class and section, subject, chapter, full marks, pass %)',
+    what: 'Chapter tests (CA) & Micro tests: make the test, enter marks once, print single or combined marksheets',
+    does: ['+ New chapter test with Test type, Test name, Date, Class/Section, Subject, Chapter, Topic, Full marks, Pass %, and Extra note',
+      'Test type options: Chapter test (full chapter CA), Micro test (short topic test — ADDS UP into the chapter total, average & Combined report), Class test (CT), Quiz (short MCQ/written check), Model test (exam-style practice), Oral / Viva, and Practical',
+      'All Micro tests and Chapter tests share the same table and automatically combine inside the Student Report KPI, Combined Chapter Test Report, and Chapter Hub',
+      'Topic field prints inside the Topic column of the Student Report; Extra note is optional',
+      'Print combined button — shows ONLY tests with saved marks (no empty chapters), lets you tick multiple tests/chapters, and prints an A4 landscape result sheet with Total, %, Grade, Rank, Average, Highest, Pass Rate %, and signature lines',
       'Full marks typed once for the whole test, and remembered for that subject next time',
-      'One score box per student under “Marks / N” — no total to retype',
-      'Tick Absent for a student who missed it; an empty box means “not marked yet”',
-      'Scores above the full mark are refused with the names listed in red',
-      'Every test of a class in one list: date, full marks, how many entered, average %, pass %, highest',
-      'Open a saved test any time to change or add scores — a save never wipes what is already stored',
-      'Print marksheet: school crest and name, class / section / subject / chapter, exam date, full marks, pass mark, SL / ID / Name / Obtained Mark / Percentage / Remarks and a summary line — all in 12pt or bigger',
-      'Export PNG: the same sheet as a high-quality 300 dpi picture, ready for a parents’ group',
-      'A failed or absent student keeps a black name — only his mark, percentage and remark print in red',
-      'Marksheet options: grade letter in Remarks or only “Pass” / “Fail”, print the Remarks column or leave it out, add your digital signature or leave a blank line, and pick how wide the signature prints',
-      'Your uploaded signature prints above “Subject Teacher” at the bottom left — upload it and resize it under Tools & Admin → My Profile',
-      'The school name always stays on one line beside the crest — the letters shrink to fit instead of wrapping or covering the logo',
-      'Students who left the school or are inactive are not counted and not printed; a student with no mark entered simply stays off the sheet',
-      'Grading: anything below the test’s pass % is F — no grade sits under the pass line',
-      'The same scores feed the Daily CW/HW screen, the student profile, Chapter Performance and the WhatsApp message'],
-    keywords: ['chapter test', 'ca', 'class test', 'ct', 'test marks', 'test entry', 'full mark', 'marksheet', 'test record', 'unit test', 'assessment', 'remark', 'remarks column', 'grade in remark', 'grading', 'pass mark', 'png', 'export png', 'signature', 'digital sign', 'signature size', 'resize signature', 'school name overlap', 'logo overlap']
+      'One score box per student under “Marks / N” — tick Absent for missed students; empty means not marked yet',
+      'Print marksheet & Export PNG (300 dpi) with digital signature and Marksheet options',
+      'Grading: anything below the test’s pass % is F'],
+    keywords: ['chapter test', 'micro test', 'ca', 'class test', 'ct', 'quiz', 'model test', 'viva', 'oral', 'practical', 'topic', 'combined', 'print combined', 'test marks', 'test entry', 'full mark', 'marksheet', 'test record', 'unit test', 'assessment', 'remark', 'pass mark', 'png', 'signature']
   },
   teacherprofile: {
     what: 'Your teacher profile: classes, periods, exams — and your signature',
@@ -145,20 +154,22 @@ var MANUAL_INFO = {
     keywords: ['school routine', 'timetable', 'grid', 'other class', 'class routine', 'which teacher', 'period grid', 'print routine']
   },
   routineedit: {
-    what: 'Fill and change the routine grid cell by cell',
-    does: ['Tap a grid cell, then the edit panel (day, period 1–12, subject, teacher, start / end time)',
-      'Save cell / Clear cell', 'Bulk tools: Copy a day',
-      'Auto-fill times from a first start time', 'Clear class routine (reset)',
-      'Quick add list with Edit / Delete per period'],
-    keywords: ['edit routine', 'change timetable', 'set period', 'add period', 'copy day', 'auto fill time', 'bulk', 'remove period', 'period time']
+    what: 'Build the weekly routine with inline Subject & Teacher dropdowns, 2 breaks, versions, and overlap rules',
+    does: ['Inline Subject and Teacher dropdowns inside every grid cell (auto-saves + "+ Add subject…" / "+ Add teacher…")',
+      'Routine setup button — set Total periods, 1st period start, Period duration, Break 1 & Break 2 positions/durations, and Auto-calculate times',
+      'Overlap rules button — allow shared classes/subjects (e.g. NINE / TEN combined group & Club)',
+      'Versions & Import button — save Drafts, Rename, Publish (checks overlaps), Restore previous versions, Export/Import CSV & JSON, Sample templates',
+      'Clear full school button — clears all sections for the active session only (safe batched delete)',
+      'Bulk tools: Copy a day, Auto-fill times, Clear class routine'],
+    keywords: ['edit routine', 'change timetable', 'set period', 'add period', 'break', 'two breaks', 'draft', 'publish', 'version', 'import csv', 'export json', 'overlap', 'nine ten', 'club', 'clear full school']
   },
   exams: {
-    what: 'Create exams and define their subjects and full marks',
-    does: ['+ New exam (name, date, term, note, class, status)',
+    what: 'Create term exams and define their subjects and full marks',
+    does: ['+ New exam with presets: CT-1, CT-2, Half Yearly, Annual, Pre-Test, Test, Model Test-1, Model Test-2 (or type any custom name)',
       'Subjects editor: MCQ / CQ / Practical full marks + pass mark per subject',
       'One-click jumps: Marks / Results / Seat plan / Admit cards / Duty / Question paper',
       'Edit / Delete', 'Upcoming / Done stat tiles'],
-    keywords: ['new exam', 'exam manager', 'create exam', 'test', 'term exam', 'annual', 'pass mark', 'exam date', 'full marks']
+    keywords: ['new exam', 'exam manager', 'create exam', 'test', 'term exam', 'ct-1', 'ct-2', 'half yearly', 'annual', 'pre-test', 'model test-1', 'model test-2', 'pass mark', 'exam date', 'full marks']
   },
   examroutine: {
     what: 'Which paper sits on which day and period of an exam',
@@ -264,10 +275,15 @@ var MANUAL_INFO = {
     keywords: ['question bank', 'add question', 'mcq question', 'question', 'gk', 'board question', 'past question', 'options']
   },
   studentreport: {
-    what: 'Printable report card for one student across all exams',
-    does: ['Student picker', 'Subject × exam marks grid', 'Per-exam % / GPA / grade / status',
-      'Attendance and CW/HW chips', 'Print report card'],
-    keywords: ['report card', 'student report', 'gpa', 'percentage', 'print report', 'guardian copy', 'term result']
+    what: 'Official PDF-style Student\'s Profile report card — filterable by Student, Subject, and Session',
+    does: ['Student, Subject (All subjects or specific subject like Mathematics), and Session dropdowns',
+      '4 KPI cards: Classwork, Homework, Chapter tests, Term exams — with Overall summary & status chips',
+      'Weekly progress (%) dual line graph (Classwork solid green vs Homework dashed blue) — auto-compresses >8 weeks into 8 buckets',
+      'Total homework report (4/4, 3/4, 2/4, 1/4, 0/4) + Good/Moderate/Poor chips + Completed topics',
+      'Combined Tests and exams table: Date, Type, Chapter / term, Topic, Marks, %, Grade + Overall Average',
+      'Behaviour table, Extra support outside class time, and 2-column All CW/HW record (green/yellow/red)',
+      'Print report card with 3-column signature footer (Class teacher, Guardian, Principal)'],
+    keywords: ['report card', 'student report', 'subject report', 'pdf', 'line graph', 'weekly progress', 'homework report', 'gpa', 'percentage', 'print report', 'guardian copy', 'term result']
   },
   classreport: {
     what: 'Exam ranking table for a whole class',

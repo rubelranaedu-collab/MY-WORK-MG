@@ -382,9 +382,14 @@ async function renderStudentReport(holder, params) {
   var combinedTests = ctLines.map(function (r) {
     var chObj = chById[r.test.chapter_id];
     var chName = chObj ? chObj.title : ctLabel(r.test);
-    var topicName = r.test.note || ((L.subjectById[r.test.subject_id] || {}).name || '—');
+    var rawNote = String(r.test.note || '').trim();
+    var tType = 'Chapter test', topicStr = rawNote;
+    var tm = rawNote.match(/^\[([^\]]+)\]\s*(.*)$/s);
+    if (tm) { tType = tm[1].trim(); topicStr = tm[2].trim(); }
+    topicStr = topicStr.split(/\s*\|\|\s*/)[0].trim();
+    var topicName = topicStr || ((L.subjectById[r.test.subject_id] || {}).name || '—');
     return {
-      date: r.test.date || '—', type: 'Chapter test',
+      date: r.test.date || '—', type: tType,
       ch: chName, topic: topicName,
       marks: r.absent ? 'Ab' : (Math.round(r.obtained * 100) / 100) + '/' + (r.full || '—'),
       pct: (r.absent || r.pct === null) ? '—' : Math.round(r.pct)
@@ -485,15 +490,22 @@ async function renderStudentReport(holder, params) {
   // Tests and exams combined table
   rc += '<div class="rcp-sec">Tests and exams</div>';
   if (combinedTests.length) {
+    var pctNums = combinedTests.map(function (t) { return typeof t.pct === 'number' ? t.pct : null; }).filter(function (v) { return v !== null; });
+    var overallTestAvg = pctNums.length ? Math.round(pctNums.reduce(function (a, b) { return a + b; }, 0) / pctNums.length) : null;
     rc += '<table class="rcp-tbl"><thead><tr>' +
-      '<th class="l">Date</th><th class="l">Type</th><th class="l">Chapter / term</th><th class="l">Topic</th><th class="c">Marks</th><th class="c">%</th>' +
+      '<th class="l">Date</th><th class="l">Type</th><th class="l">Chapter / term</th><th class="l">Topic</th><th class="c">Marks</th><th class="c">%</th><th class="c">Grade</th>' +
     '</tr></thead><tbody>' +
     combinedTests.map(function (t) {
-      var pCls = typeof t.pct === 'number' ? (t.pct >= 70 ? 'gcell' : (t.pct >= 45 ? 'ycell' : 'rcell')) : '';
+      var isNum = typeof t.pct === 'number';
+      var pCls = isNum ? (t.pct >= 70 ? 'gcell' : (t.pct >= 45 ? 'ycell' : 'rcell')) : (t.marks === 'Ab' ? 'rcell' : '');
+      var grTxt = isNum ? grOf(t.pct) : '—';
       return '<tr><td class="l">' + esc(t.date) + '</td><td class="l">' + esc(t.type) + '</td>' +
         '<td class="l"><b>' + esc(t.ch) + '</b></td><td class="l">' + esc(t.topic) + '</td>' +
-        '<td class="c">' + esc(t.marks) + '</td><td class="c ' + pCls + '"><b>' + esc(t.pct) + '</b></td></tr>';
-    }).join('') + '</tbody></table>';
+        '<td class="c">' + esc(t.marks) + '</td><td class="c ' + pCls + '"><b>' + esc(t.pct) + '</b></td>' +
+        '<td class="c"><b>' + esc(grTxt) + '</b></td></tr>';
+    }).join('') + '</tbody>' +
+    (overallTestAvg !== null ? '<tfoot><tr style="background:#f3f4f6;font-weight:700"><td colspan="5" class="l">Overall Average (' + pctNums.length + ' test(s) / exam(s))</td><td class="c">' + overallTestAvg + '%</td><td class="c">' + esc(grOf(overallTestAvg)) + '</td></tr></tfoot>' : '') +
+    '</table>';
   } else {
     rc += '<p class="rc-empty">No chapter tests or term exams in this session/subject yet.</p>';
   }
