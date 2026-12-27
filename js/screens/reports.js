@@ -79,8 +79,104 @@ function clsPerfChartSvg(items) {
 }
 
 /* =======================================================================
-   1) STUDENT REPORT — printable report card across all of a student's exams
+   1) STUDENT REPORT — printable subject-wise Student's Profile (PDF layout)
    ======================================================================= */
+function rcTrendSvg(points) {
+  // points: [{ label, cw: number|null, hw: number|null }]
+  // Automatically compresses into max 8 buckets when there are many weeks.
+  if (!points || !points.length) return '';
+  var buckets = points;
+  if (points.length > 8) {
+    buckets = [];
+    var size = points.length / 8;
+    for (var b = 0; b < 8; b++) {
+      var s = Math.floor(b * size), e = Math.floor((b + 1) * size);
+      if (b === 7) e = points.length;
+      var slice = points.slice(s, Math.max(s + 1, e));
+      var cwVals = slice.map(function (x) { return x.cw; }).filter(function (v) { return v !== null; });
+      var hwVals = slice.map(function (x) { return x.hw; }).filter(function (v) { return v !== null; });
+      buckets.push({
+        label: slice.length > 1 ? (slice[0].label + '–' + slice[slice.length - 1].label.replace(/^Wk\s*/, '')) : slice[0].label,
+        cw: cwVals.length ? Math.round(cwVals.reduce(function (a, c) { return a + c; }, 0) / cwVals.length) : null,
+        hw: hwVals.length ? Math.round(hwVals.reduce(function (a, c) { return a + c; }, 0) / hwVals.length) : null
+      });
+    }
+  }
+  var W = 680, H = 200, pl = 38, pr = 18, pt = 22, pb = 30;
+  var iw = W - pl - pr, ih = H - pt - pb;
+  var n = buckets.length;
+  function xOf(i) { return n === 1 ? (pl + iw / 2) : (pl + (i / (n - 1)) * iw); }
+  function yOf(v) { return pt + ih - (Math.max(0, Math.min(100, v)) / 100) * ih; }
+
+  function series(key, color, dash, dy) {
+    var coords = [];
+    buckets.forEach(function (ptItem, i) {
+      if (ptItem[key] !== null && ptItem[key] !== undefined) {
+        coords.push({ x: xOf(i), y: yOf(ptItem[key]), v: ptItem[key] });
+      }
+    });
+    if (!coords.length) return '';
+    var d = coords.map(function (c, i) { return (i === 0 ? 'M' : 'L') + c.x.toFixed(1) + ',' + c.y.toFixed(1); }).join(' ');
+    var out = '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2.4"' + (dash ? ' stroke-dasharray="6,4"' : '') + ' stroke-linejoin="round" stroke-linecap="round"/>';
+    coords.forEach(function (c) {
+      out += '<circle cx="' + c.x.toFixed(1) + '" cy="' + c.y.toFixed(1) + '" r="3.5" fill="' + color + '"/>';
+      var ly = c.y + dy;
+      if (ly < 11) ly = c.y + 14;
+      if (ly > H - pb - 2) ly = c.y - 8;
+      out += '<text x="' + c.x.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="middle" font-size="9.5" font-weight="700" fill="' + color + '">' + c.v + '</text>';
+    });
+    return out;
+  }
+
+  var grid = [0, 25, 50, 75, 100].map(function (val) {
+    var y = yOf(val);
+    return '<line x1="' + pl + '" y1="' + y.toFixed(1) + '" x2="' + (W - pr) + '" y2="' + y.toFixed(1) + '" stroke="#e2e8f0" stroke-width="1"/>' +
+      '<text x="' + (pl - 6) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" font-size="9.5" fill="#64748b">' + val + '</text>';
+  }).join('');
+
+  var xLabels = buckets.map(function (bItem, i) {
+    return '<text x="' + xOf(i).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="9.5" fill="#334155">' + esc(bItem.label) + '</text>';
+  }).join('');
+
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="rc-svg" role="img" aria-label="Weekly progress chart">' +
+    grid + xLabels +
+    series('cw', '#0e6f4a', false, -8) +
+    series('hw', '#1d4ed8', true, 13) +
+  '</svg>';
+}
+
+function rcTrendLabel(points, key) {
+  var vals = points.map(function (p) { return p[key]; }).filter(function (v) { return v !== null; });
+  if (vals.length < 2) return '<span class="muted">● steady</span>';
+  var diff = Math.round(vals[vals.length - 1] - vals[0]);
+  if (diff >= 5) return '<span style="color:#0e6f4a">▲ rising (+' + diff + ')</span>';
+  if (diff <= -5) return '<span style="color:#b91c1c">▼ falling (' + diff + ')</span>';
+  return '<span style="color:#475569">● steady</span>';
+}
+
+function rcIsoWeek(dateStr) {
+  var d = new Date(dateStr + 'T00:00:00');
+  if (isNaN(d)) return '';
+  var day = d.getDay() || 7;
+  d.setDate(d.getDate() + 4 - day);
+  var yStart = new Date(d.getFullYear(), 0, 1);
+  var wk = Math.ceil((((d - yStart) / 86400000) + 1) / 7);
+  return d.getFullYear() + '-W' + (wk < 10 ? '0' : '') + wk;
+}
+
+function rcParseRating(val) {
+  var s = String(val || '').trim().toLowerCase();
+  if (s === '') return null;
+  var n = Number(s);
+  if (!isNaN(n) && s !== '') return Math.max(0, Math.min(4, Math.round(n)));
+  if (/^(done|complete|completed|excellent|submitted|yes|ok|good|4)/.test(s)) return 4;
+  if (/^(late|3)/.test(s)) return 3;
+  if (/^(moderate|partial|2)/.test(s)) return 2;
+  if (/^(poor|1)/.test(s)) return 1;
+  if (/^(no|not|missing|missed|incomplete|absent|0)/.test(s)) return 0;
+  return null;
+}
+
 async function renderStudentReport(holder, params) {
   params = params || {};
   bindReportHandlers();
@@ -100,13 +196,37 @@ async function renderStudentReport(holder, params) {
   var stuId = defaultId(active, params.stu);
   var stu = (L.studentById[stuId] && L.studentById[stuId].status !== 'archived') ? L.studentById[stuId] : active[0] || null;
 
+  var clsSubjs = stu ? L.subjects.filter(function (s) { return s.class_id === stu.class_id; })
+    .sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); }) : [];
+  var seenSub = {};
+  var uniqSubjs = clsSubjs.filter(function (s) {
+    var k = String(s.name || '').trim().toLowerCase();
+    if (seenSub[k]) return false;
+    seenSub[k] = true; return true;
+  });
+  var subFilter = params.sub || '';
+  var pickedSubName = '';
+  if (subFilter) {
+    var foundSub = uniqSubjs.find(function (s) { return s.id === subFilter || String(s.name).trim().toLowerCase() === String(subFilter).trim().toLowerCase(); });
+    pickedSubName = foundSub ? foundSub.name : subFilter;
+  }
+  function subMatches(subjectId, subjectName) {
+    if (!pickedSubName) return true;
+    var sn = subjectName || ((L.subjectById[subjectId] || {}).name || '');
+    return String(sn).trim().toLowerCase() === String(pickedSubName).trim().toLowerCase();
+  }
+
   var picker = filterBar(
-    '<label style="margin-right:6px">Student</label>' +
+    '<label style="margin-right:4px">Student</label>' +
     selectHtml(null, active.map(function (s) {
       var cn = clsName(L.classById[s.class_id]) || '';
       return { value: s.id, label: s.name + (s.roll ? ' (' + s.roll + ')' : '') + (cn ? ' · ' + cn : '') };
     }), stuId, '').replace('<select name="">', '<select data-rs="stu">') +
-    '<label style="margin-left:10px;margin-right:6px">Session</label>' +
+    '<label style="margin-left:8px;margin-right:4px">Subject</label>' +
+    selectHtml(null, [{ value: '', label: 'All subjects' }].concat(uniqSubjs.map(function (s) {
+      return { value: s.name, label: s.name };
+    })), pickedSubName, '').replace('<select name="">', '<select data-rs="stusub">') +
+    '<label style="margin-left:8px;margin-right:4px">Session</label>' +
     selectHtml(null, sessOpts, sess, '').replace('<select name="">', '<select data-rs="stusess">')
   );
   var html = page('Student report', schoolName(school), '<button class="btn" data-print-stu>Print report card</button>');
@@ -118,258 +238,310 @@ async function renderStudentReport(holder, params) {
   }
 
   var classId = stu.class_id;
-  var clsObj = L.classById[classId] || null;
-  var clsLabel = clsName(clsObj) || '—';
+  var clsObj = L.classById[classId] || {};
+  var clsBaseName = clsWord(clsObj.name || '') || clsObj.name || '—';
+  var clsSecName = clsObj.section || '—';
+  var rule = await gradeRule();
+  var sessLabel = (sess && sess !== 'all') ? sess : (school.session || 'All years');
 
-  // Exams belonging to this student's class (filtered by session), chronological
-  var clsExams = L.exams.filter(function (e) {
-    return e.class_id === classId &&
-      (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: e.session, date: e.exam_date }, sess));
-  }).sort(function (a, b) { return String(a.exam_date || '').localeCompare(String(b.exam_date || '')); });
-
-  // Attendance + CW/HW (filtered by session)
-  var att = await attendanceSummary(stu.id);
+  // --- Load CW/HW from BOTH `cwhw_status` and `daily_cwhw` ---
   var cwhwEntries = (await allCached('cwhw')).filter(function (e) {
-    return e.class_id === classId &&
+    return e.class_id === classId && subMatches(e.subject_id) &&
       (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: e.session, date: e.given_date }, sess));
   });
-  var cwhwEntryIds = {};
-  cwhwEntries.forEach(function (e) { cwhwEntryIds[e.id] = true; });
-  var cwhw = (await allCached('cwhw_status')).filter(function (x) {
-    return x.student_id === stu.id && (sess === 'all' || !cwhwEntries.length || cwhwEntryIds[x.entry_id]);
+  var entryById = {};
+  cwhwEntries.forEach(function (e) { entryById[e.id] = e; });
+  var cwStatus = (await allCached('cwhw_status')).filter(function (x) {
+    return x.student_id === stu.id && entryById[x.entry_id];
   });
-  var cwDone = cwhw.filter(function (x) { return x.status === 'done' || x.status === 'late'; }).length;
-  var cwMissed = cwhw.filter(function (x) { return x.status && x.status !== 'done' && x.status !== 'late'; }).length;
-  var cwDonePct = cwhw.length ? Math.round((cwDone / cwhw.length) * 100) : null;
-  var cwMissPct = cwhw.length ? Math.round((cwMissed / cwhw.length) * 100) : null;
+  var dailyLogs = [];
+  try {
+    dailyLogs = (await allCached('daily_cwhw')).filter(function (d) {
+      return d.student_id === stu.id && subMatches(d.subject_id) &&
+        (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: d.session, date: d.date }, sess));
+    });
+  } catch (e) { dailyLogs = []; }
 
-  // Chapter tests (CA / micro-tests, filtered by session)
+  var workRows = [];
+  cwStatus.forEach(function (st) {
+    var en = entryById[st.entry_id];
+    var r = rcParseRating(st.status);
+    if (st.marks != null && st.marks !== '' && Number(en.total_marks) > 0) {
+      r = Math.round((Number(st.marks) / Number(en.total_marks)) * 4);
+    }
+    workRows.push({ date: en.given_date || '', type: (en.type || 'hw').toUpperCase(), topic: en.title || '—', rating: r });
+  });
+  dailyLogs.forEach(function (d) {
+    if (d.cw_status || d.response_level !== '' && d.response_level != null) {
+      var cwR = d.response_level !== '' && d.response_level != null ? Math.max(0, Math.min(4, Number(d.response_level))) : rcParseRating(d.cw_status);
+      if (cwR !== null) workRows.push({ date: d.date || '', type: 'CW', topic: d.lesson || d.cw_status || 'Class work', rating: cwR });
+    }
+    if (d.hw_status || d.performance_level !== '' && d.performance_level != null) {
+      var hwR = d.performance_level !== '' && d.performance_level != null ? Math.max(0, Math.min(4, Number(d.performance_level))) : rcParseRating(d.hw_status);
+      if (hwR !== null) workRows.push({ date: d.date || '', type: 'HW', topic: d.lesson || d.hw_status || 'Home work', rating: hwR });
+    }
+  });
+  workRows.sort(function (a, b) { return String(a.date || '').localeCompare(String(b.date || '')); });
+
+  var cwItems = workRows.filter(function (w) { return w.type === 'CW' && w.rating !== null; });
+  var hwItems = workRows.filter(function (w) { return w.type === 'HW' && w.rating !== null; });
+  var cwPct = cwItems.length ? Math.round((cwItems.reduce(function (s, w) { return s + w.rating; }, 0) / (cwItems.length * 4)) * 100) : null;
+  var hwPct = hwItems.length ? Math.round((hwItems.reduce(function (s, w) { return s + w.rating; }, 0) / (hwItems.length * 4)) * 100) : null;
+
+  var hwCounts = { total: hwItems.length, r4: 0, r3: 0, r2: 0, r1: 0, r0: 0 };
+  var hwTopicsDone = {};
+  hwItems.forEach(function (w) {
+    if (w.rating >= 4) hwCounts.r4++;
+    else if (w.rating === 3) hwCounts.r3++;
+    else if (w.rating === 2) hwCounts.r2++;
+    else if (w.rating === 1) hwCounts.r1++;
+    else hwCounts.r0++;
+    if (w.rating >= 3 && w.topic && w.topic !== '—') {
+      hwTopicsDone[w.topic] = (hwTopicsDone[w.topic] || 0) + 1;
+    }
+  });
+  var hwGood = hwCounts.r4 + hwCounts.r3, hwMod = hwCounts.r2, hwPoor = hwCounts.r1 + hwCounts.r0;
+
+  // Weekly progress series (auto-compresses >8 weeks in SVG)
+  var wkMap = {};
+  workRows.forEach(function (w) {
+    if (!w.date || w.rating === null) return;
+    var wk = rcIsoWeek(w.date);
+    if (!wk) return;
+    if (!wkMap[wk]) wkMap[wk] = { cwSum: 0, cwN: 0, hwSum: 0, hwN: 0 };
+    if (w.type === 'CW') { wkMap[wk].cwSum += (w.rating / 4) * 100; wkMap[wk].cwN++; }
+    if (w.type === 'HW') { wkMap[wk].hwSum += (w.rating / 4) * 100; wkMap[wk].hwN++; }
+  });
+  var wkKeys = Object.keys(wkMap).sort();
+  var wkPoints = wkKeys.map(function (k, idx) {
+    var m = wkMap[k];
+    return {
+      label: 'Wk ' + (idx + 1),
+      cw: m.cwN ? Math.round(m.cwSum / m.cwN) : null,
+      hw: m.hwN ? Math.round(m.hwSum / m.hwN) : null
+    };
+  });
+
+  // --- Load Chapter Tests + Term Exams (filtered by session & subject) ---
+  var allChapters = [];
+  try { allChapters = await allCached('chapters'); } catch (e) { allChapters = []; }
+  var chById = {};
+  allChapters.forEach(function (ch) { chById[ch.id] = ch; });
+
   var ctLines = [];
   if (typeof chapterTestsForStudent === 'function') {
     try {
       ctLines = (await chapterTestsForStudent(stu.id)).filter(function (r) {
-        return typeof rowMatchesSession !== 'function' || rowMatchesSession(r.test, sess);
+        return subMatches(r.test.subject_id) &&
+          (typeof rowMatchesSession !== 'function' || rowMatchesSession(r.test, sess));
       });
     } catch (e) { ctLines = []; }
   }
   var ctAppeared = ctLines.filter(function (r) { return !r.absent && r.pct !== null; });
   var ctAvgPct = ctAppeared.length
-    ? Math.round((ctAppeared.reduce(function (s, r) { return s + r.pct; }, 0) / ctAppeared.length) * 10) / 10
+    ? Math.round(ctAppeared.reduce(function (s, r) { return s + r.pct; }, 0) / ctAppeared.length)
     : null;
 
-  // Exam results
-  var examRows = [];
-  for (var i = 0; classId && i < clsExams.length; i++) {
-    var exam = clsExams[i];
-    var res = await examResults(exam.id, classId);
-    var row = res.rows.filter(function (r) { return r.student.id === stu.id; })[0] || null;
-    examRows.push({
-      exam: exam, found: !!row,
-      pct: row ? row.pct : null, gp: row ? row.gp : null,
-      grade: row ? row.grade : '-', failed: row ? row.failed : false,
-      lines: row ? row.lines : []
-    });
+  var clsExams = L.exams.filter(function (e) {
+    return e.class_id === classId &&
+      (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: e.session, date: e.exam_date }, sess));
+  }).sort(function (a, b) { return String(a.exam_date || '').localeCompare(String(b.exam_date || '')); });
+
+  var termTestRows = [];
+  var termPctList = [];
+  for (var ei = 0; classId && ei < clsExams.length; ei++) {
+    var ex = clsExams[ei];
+    var res = await examResults(ex.id, classId);
+    var my = res.rows.filter(function (r) { return r.student.id === stu.id; })[0];
+    if (!my) continue;
+    if (pickedSubName) {
+      var line = my.lines.filter(function (l) { return subMatches(null, l.subject); })[0];
+      if (line) {
+        var lp = line.full > 0 ? Math.round((line.obtained / line.full) * 100) : null;
+        if (lp !== null) termPctList.push(lp);
+        termTestRows.push({
+          date: ex.exam_date || '—', type: 'Term exam',
+          ch: ex.name, topic: line.subject,
+          marks: line.obtained + '/' + line.full, pct: lp !== null ? lp : '—'
+        });
+      }
+    } else {
+      var tp = Math.round(my.pct);
+      termPctList.push(tp);
+      termTestRows.push({
+        date: ex.exam_date || '—', type: 'Term exam',
+        ch: ex.name, topic: 'Full syllabus',
+        marks: my.pct.toFixed(1) + '%', pct: tp
+      });
+    }
   }
-  var gradedExams = examRows.filter(function (r) { return r.found && r.pct !== null; });
-  var termAvgPct = gradedExams.length
-    ? Math.round((gradedExams.reduce(function (s, r) { return s + r.pct; }, 0) / gradedExams.length) * 10) / 10
-    : null;
-  var termAvgGp = gradedExams.length
-    ? (gradedExams.reduce(function (s, r) { return s + (Number(r.gp) || 0); }, 0) / gradedExams.length)
+  var termAvgPct = termPctList.length
+    ? Math.round(termPctList.reduce(function (a, b) { return a + b; }, 0) / termPctList.length)
     : null;
 
-  var ctRule = await gradeRule();
-  var sessLabel = (sess && sess !== 'all') ? sess : (school.session || 'All years');
-  var statusLabel = String(stu.status || 'active').replace(/^./, function (c) { return c.toUpperCase(); });
+  var combinedTests = ctLines.map(function (r) {
+    var chObj = chById[r.test.chapter_id];
+    var chName = chObj ? chObj.title : ctLabel(r.test);
+    var topicName = r.test.note || ((L.subjectById[r.test.subject_id] || {}).name || '—');
+    return {
+      date: r.test.date || '—', type: 'Chapter test',
+      ch: chName, topic: topicName,
+      marks: r.absent ? 'Ab' : (Math.round(r.obtained * 100) / 100) + '/' + (r.full || '—'),
+      pct: (r.absent || r.pct === null) ? '—' : Math.round(r.pct)
+    };
+  }).concat(termTestRows).sort(function (a, b) { return String(a.date || '').localeCompare(String(b.date || '')); });
 
-  // ---- Compact, Professional Report Card ----
-  var rc = '<div class="reportcard rc-pro">';
+  // --- Conduct / Behaviour & Extra Support ---
+  var conduct = [];
+  try {
+    conduct = (await allCached('conduct_records')).filter(function (c) {
+      return c.student_id === stu.id &&
+        (typeof rowMatchesSession !== 'function' || rowMatchesSession(c, sess));
+    }).sort(function (a, b) { return String(a.date || '').localeCompare(String(b.date || '')); });
+  } catch (e) { conduct = []; }
+  var behaviourRows = conduct.filter(function (c) { return c.type !== 'support'; });
+  var supportRows = conduct.filter(function (c) { return c.type === 'support'; });
+  var posBeh = behaviourRows.filter(function (c) { return c.type === 'achievement' || c.type === 'step'; }).length;
+  var modBeh = behaviourRows.filter(function (c) { return c.type === 'issue' && /talk|late|minor/i.test(c.title + ' ' + c.detail); }).length;
+  var poorBeh = behaviourRows.filter(function (c) { return c.type === 'issue'; }).length - modBeh;
+  if (poorBeh < 0) poorBeh = 0;
 
-  // Header
-  rc += '<div class="rc-head">' + reportLogos() +
+  function grOf(pct) { return pct === null ? '—' : gradeFor(pct, rule, 40).grade; }
+  function insightText() {
+    if (hwPct !== null && hwPct < 60) return 'Needs more work in homework.';
+    if (ctAvgPct !== null && ctAvgPct < 55) return 'Needs extra practice for chapter tests.';
+    if (termAvgPct !== null && termAvgPct >= 80) return 'Excellent overall performance.';
+    if (cwPct !== null && cwPct >= 75 && (hwPct === null || hwPct >= 70)) return 'Steady and consistent performance.';
+    return 'Regular follow-up recommended.';
+  }
+
+  // ---- Render PDF-Style Student Profile Report ----
+  var rc = '<div class="reportcard rc-pdf">';
+  rc += '<div class="rcp-head">' +
     '<h2>' + esc(schoolName(school)) + '</h2>' +
-    '<p class="rc-sub">OFFICIAL STUDENT PROGRESS REPORT · SESSION ' + esc(sessLabel) + '</p>' +
-    '</div>';
-
-  // Structured Student Info Grid
-  rc += '<table class="rc-info"><tbody>' +
-    '<tr>' +
-      '<th>Student Name</th><td><b>' + esc(stu.name) + '</b></td>' +
-      '<th>Class / Section</th><td>' + esc(clsLabel) + '</td>' +
-      '<th>Roll</th><td>' + esc(stu.roll || '—') + '</td>' +
-    '</tr>' +
-    '<tr>' +
-      '<th>Guardian Phone</th><td>' + esc(stu.guardian_phone || '—') + '</td>' +
-      '<th>Gender / Status</th><td>' + esc(stu.gender || '—') + ' · ' + esc(statusLabel) + '</td>' +
-      '<th>Report Date</th><td>' + esc(ymd()) + '</td>' +
-    '</tr>' +
-  '</tbody></table>';
-
-  // Compact 4-KPI Summary Strip
-  function kpiTone(val, good, warn) {
-    if (val === null || val === undefined || isNaN(val)) return 'gray';
-    if (val >= good) return 'green';
-    if (val >= warn) return 'amber';
-    return 'red';
-  }
-  rc += '<div class="rc-kpis">' +
-    '<div class="rc-kpi ' + kpiTone(att.total ? att.rate : null, 85, 70) + '">' +
-      '<div class="k-lbl">Attendance</div>' +
-      '<div class="k-val">' + (att.total ? att.rate + '%' : '—') + '</div>' +
-      '<div class="k-sub">P:' + att.present + ' · L:' + att.late + ' · A:' + att.absent + '</div>' +
-    '</div>' +
-    '<div class="rc-kpi ' + kpiTone(cwDonePct, 80, 60) + '">' +
-      '<div class="k-lbl">CW / HW Done</div>' +
-      '<div class="k-val">' + (cwDonePct !== null ? cwDonePct + '%' : '—') + '</div>' +
-      '<div class="k-sub">' + (cwhw.length ? cwDone + '/' + cwhw.length + ' · Missed ' + cwMissPct + '%' : 'No entries') + '</div>' +
-    '</div>' +
-    '<div class="rc-kpi ' + kpiTone(ctAvgPct, 65, 45) + '">' +
-      '<div class="k-lbl">CA / CT Avg</div>' +
-      '<div class="k-val">' + (ctAvgPct !== null ? ctAvgPct + '%' : '—') + '</div>' +
-      '<div class="k-sub">' + ctAppeared.length + ' / ' + ctLines.length + ' test(s)</div>' +
-    '</div>' +
-    '<div class="rc-kpi ' + kpiTone(termAvgPct, 65, 45) + '">' +
-      '<div class="k-lbl">Term Exam Avg</div>' +
-      '<div class="k-val">' + (termAvgPct !== null ? termAvgPct + '%' : '—') + '</div>' +
-      '<div class="k-sub">' + (termAvgGp !== null ? 'Avg GPA ' + gpFmt(termAvgGp) : gradedExams.length + ' exam(s)') + '</div>' +
-    '</div>' +
+    '<div class="rcp-sub">Student\'s Profile</div>' +
   '</div>';
 
-  // Section 1: Term Exam Results (Subject Matrix + Compact Summary)
-  rc += '<div class="rc-sec">1. Term Examination Performance</div>';
-  if (!classId) {
-    rc += '<p class="rc-empty">Student is not assigned to a class yet.</p>';
-  } else if (!examRows.length) {
-    rc += '<p class="rc-empty">No term exams recorded for ' + esc(clsLabel) + (sess !== 'all' ? ' in session ' + esc(sess) : '') + '.</p>';
+  rc += '<div class="rcp-meta">' +
+    '<div><b>Student name:</b> ' + esc(stu.name) + '</div>' +
+    '<div><b>Student ID:</b> ' + esc(String(stu.id).slice(0, 8).toUpperCase()) + '</div>' +
+    '<div><b>Session:</b> ' + esc(sessLabel) + '</div>' +
+    '<div><b>Class:</b> ' + esc(clsBaseName) + '</div>' +
+    '<div><b>Section:</b> ' + esc(clsSecName) + '</div>' +
+    '<div><b>Roll:</b> ' + esc(stu.roll || '—') + '</div>' +
+    '<div style="grid-column:span 2"><b>Guardian contact:</b> ' + esc(stu.guardian_phone || '—') + '</div>' +
+  '</div>';
+
+  rc += '<div class="rcp-pill-row">' +
+    '<span class="rcp-sub-pill">Subject: ' + esc(pickedSubName || 'All subjects') + '</span>' +
+    '<span class="muted" style="font-size:11px">Generated: ' + esc(ymd()) + '</span>' +
+  '</div>';
+
+  rc += '<div class="rcp-kpis">' +
+    '<div class="rcp-kpi"><div class="kv">' + (cwPct !== null ? cwPct + '%' : '—') + '</div><div class="kl">Classwork (' + esc(grOf(cwPct)) + ')</div></div>' +
+    '<div class="rcp-kpi"><div class="kv">' + (hwPct !== null ? hwPct + '%' : '—') + '</div><div class="kl">Homework (' + esc(grOf(hwPct)) + ')</div></div>' +
+    '<div class="rcp-kpi"><div class="kv">' + (ctAvgPct !== null ? ctAvgPct + '%' : '—') + '</div><div class="kl">Chapter tests (' + esc(grOf(ctAvgPct)) + ')</div></div>' +
+    '<div class="rcp-kpi"><div class="kv">' + (termAvgPct !== null ? termAvgPct + '%' : '—') + '</div><div class="kl">Term exams (' + esc(grOf(termAvgPct)) + ')</div></div>' +
+  '</div>';
+
+  rc += '<div class="rcp-overall"><b>Overall:</b> ' + esc(insightText()) + '</div>' +
+    '<div class="rcp-chips">' +
+      '<span class="rcp-c red">HW not done: ' + hwCounts.r0 + '</span>' +
+      '<span class="rcp-c grn">Positive behaviour: ' + posBeh + '</span>' +
+      '<span class="rcp-c amb">Moderate: ' + modBeh + '</span>' +
+      '<span class="rcp-c red">Poor: ' + poorBeh + '</span>' +
+      '<span class="rcp-c gry">Extra classes: ' + supportRows.length + '</span>' +
+    '</div>';
+
+  // Weekly progress dual-line graph
+  rc += '<div class="rcp-sec">Weekly progress (%)</div>';
+  if (wkPoints.length) {
+    rc += '<div class="rcp-legend">' +
+      '<span><b style="color:#0e6f4a">— Classwork:</b> ' + rcTrendLabel(wkPoints, 'cw') + '</span>' +
+      '<span><b style="color:#1d4ed8">┈ Homework:</b> ' + rcTrendLabel(wkPoints, 'hw') + '</span>' +
+      (wkPoints.length > 8 ? '<span class="muted" style="font-size:10.5px">(compressed ' + wkPoints.length + ' weeks into 8 buckets)</span>' : '') +
+    '</div>' + rcTrendSvg(wkPoints);
   } else {
-    var subjects = {};
-    examRows.forEach(function (r) { r.lines.forEach(function (l) { subjects[l.subject] = true; }); });
-    var subjectNames = Object.keys(subjects).sort();
-
-    if (subjectNames.length) {
-      rc += '<table class="rc-tbl"><thead><tr><th class="l">Subject</th>' +
-        examRows.map(function (r) {
-          return '<th class="c">' + esc(r.exam.name) +
-            (r.exam.exam_date ? '<div class="th-sub">' + esc(r.exam.exam_date) + '</div>' : '') + '</th>';
-        }).join('') +
-        '</tr></thead><tbody>';
-      subjectNames.forEach(function (sn) {
-        rc += '<tr><td class="l"><b>' + esc(sn) + '</b></td>' + examRows.map(function (r) {
-          var l = r.lines.filter(function (x) { return x.subject === sn; })[0];
-          if (!l) return '<td class="c muted">—</td>';
-          var grCls = l.grade === 'F' ? 'bad' : '';
-          return '<td class="c ' + grCls + '">' + esc(l.obtained) + '/' + esc(l.full) +
-            ' <span class="rc-gr">' + esc(l.grade) + '</span></td>';
-        }).join('') + '</tr>';
-      });
-      rc += '</tbody>' +
-        '<tfoot><tr class="rc-sum"><td class="l">Overall % / GPA / Grade</td>' +
-          examRows.map(function (r) {
-            if (!r.found) return '<td class="c muted">—</td>';
-            return '<td class="c">' + pctFmt(r.pct) + ' · ' + gpFmt(r.gp) + ' · <b>' + esc(r.grade) + '</b>' +
-              ' <span class="' + (r.failed ? 'bad' : 'ok') + '">(' + (r.failed ? 'Fail' : 'Pass') + ')</span></td>';
-          }).join('') +
-        '</tr></tfoot></table>';
-    } else {
-      rc += '<p class="rc-empty">No subject marks entered for these exams yet.</p>';
-    }
+    rc += '<p class="rc-empty">No dated CW/HW records in this session/subject yet.</p>';
   }
 
-  // Section 2: Chapter Tests / CA Summary (compact, only up to 12 most recent if very long)
-  rc += '<div class="rc-sec">2. Chapter Tests (CA / Micro-Tests)</div>';
-  if (!ctLines.length) {
-    rc += '<p class="rc-empty">No chapter test marks recorded for this session.</p>';
+  // Total homework report
+  rc += '<div class="rcp-sec">Total homework report</div>' +
+    '<table class="rcp-tbl"><thead><tr>' +
+      '<th>Total given</th><th>Completed 4/4</th><th>Good 3/4</th><th>Moderate 2/4</th><th>Poor 1/4</th><th>Not done 0/4</th>' +
+    '</tr></thead><tbody><tr>' +
+      '<td><b>' + hwCounts.total + '</b></td><td>' + hwCounts.r4 + '</td><td>' + hwCounts.r3 + '</td><td>' + hwCounts.r2 + '</td><td>' + hwCounts.r1 + '</td><td>' + hwCounts.r0 + '</td>' +
+    '</tr></tbody></table>' +
+    '<div class="rcp-chips" style="margin-top:6px">' +
+      '<span class="rcp-c grn">Good: ' + hwGood + '</span>' +
+      '<span class="rcp-c amb">Moderate: ' + hwMod + '</span>' +
+      '<span class="rcp-c red">Poor: ' + hwPoor + '</span>' +
+    '</div>';
+  var topList = Object.keys(hwTopicsDone).map(function (t) { return esc(t) + ' ×' + hwTopicsDone[t]; });
+  if (topList.length) {
+    rc += '<div style="font-size:11px;margin-top:5px"><b>Completed homework topics:</b> ' + topList.join(', ') + '</div>';
+  }
+
+  // Tests and exams combined table
+  rc += '<div class="rcp-sec">Tests and exams</div>';
+  if (combinedTests.length) {
+    rc += '<table class="rcp-tbl"><thead><tr>' +
+      '<th class="l">Date</th><th class="l">Type</th><th class="l">Chapter / term</th><th class="l">Topic</th><th class="c">Marks</th><th class="c">%</th>' +
+    '</tr></thead><tbody>' +
+    combinedTests.map(function (t) {
+      var pCls = typeof t.pct === 'number' ? (t.pct >= 70 ? 'gcell' : (t.pct >= 45 ? 'ycell' : 'rcell')) : '';
+      return '<tr><td class="l">' + esc(t.date) + '</td><td class="l">' + esc(t.type) + '</td>' +
+        '<td class="l"><b>' + esc(t.ch) + '</b></td><td class="l">' + esc(t.topic) + '</td>' +
+        '<td class="c">' + esc(t.marks) + '</td><td class="c ' + pCls + '"><b>' + esc(t.pct) + '</b></td></tr>';
+    }).join('') + '</tbody></table>';
   } else {
-    var shownCt = ctLines.slice(0, 12);
-    rc += '<table class="rc-tbl"><thead><tr>' +
-      '<th class="l">Date</th><th class="l">Test</th><th class="l">Subject</th>' +
-      '<th class="c">Score</th><th class="c">%</th><th class="c">Grade</th>' +
-      '</tr></thead><tbody>' +
-      shownCt.map(function (r) {
-        var subjName = (L.subjectById[r.test.subject_id] || {}).name || '—';
-        var scoreTxt = r.absent ? '<span class="bad">Ab</span>' : (esc(Math.round(r.obtained * 100) / 100) + ' / ' + esc(r.full || '—'));
-        var pctTxt = (r.absent || r.pct === null) ? '—' : (Math.round(r.pct) + '%');
-        var grTxt = (r.absent || r.pct === null) ? '—' : gradeFor(r.pct, ctRule, r.test.pass_pct).grade;
-        return '<tr>' +
-          '<td class="l">' + esc(r.test.date || '—') + '</td>' +
-          '<td class="l"><b>' + esc(ctLabel(r.test)) + '</b></td>' +
-          '<td class="l">' + esc(subjName) + '</td>' +
-          '<td class="c">' + scoreTxt + '</td>' +
-          '<td class="c">' + esc(pctTxt) + '</td>' +
-          '<td class="c"><b>' + esc(grTxt) + '</b></td>' +
-        '</tr>';
-      }).join('') +
-      '</tbody></table>';
-    if (ctLines.length > shownCt.length) {
-      rc += '<p class="rc-note">Showing latest ' + shownCt.length + ' of ' + ctLines.length + ' chapter tests.</p>';
+    rc += '<p class="rc-empty">No chapter tests or term exams in this session/subject yet.</p>';
+  }
+
+  // Behaviour table
+  if (behaviourRows.length) {
+    rc += '<div class="rcp-sec">Behaviour</div>' +
+      '<table class="rcp-tbl"><thead><tr><th class="l" style="width:92px">Date</th><th class="l" style="width:100px">Rating</th><th class="l">Comment</th></tr></thead><tbody>' +
+      behaviourRows.map(function (c) {
+        var rLbl = c.type === 'achievement' ? 'Excellent' : (c.type === 'step' ? 'Good' : 'Poor');
+        var rCls = rLbl === 'Poor' ? 'rcell' : 'gcell';
+        return '<tr><td class="l">' + esc(c.date || '—') + '</td><td class="l ' + rCls + '"><b>' + rLbl + '</b></td><td class="l">' + esc(c.title || c.detail || '—') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  // Extra support outside class time
+  if (supportRows.length) {
+    rc += '<div class="rcp-sec">Extra support outside class time</div>' +
+      supportRows.map(function (s) {
+        return '<div class="rcp-sup"><div><b>' + esc(s.date || '') + ' · ' + esc(s.title || 'Extra support') + '</b></div>' +
+          (s.detail ? '<div style="font-size:11px;color:#334155">' + esc(s.detail) + '</div>' : '') + '</div>';
+      }).join('');
+  }
+
+  // All CW/HW record by date (2-column grid, color-coded Good=green, Moderate=yellow, Poor=red)
+  rc += '<div class="rcp-sec">CW / HW record (all dates)</div>';
+  if (workRows.length) {
+    var half = Math.ceil(workRows.length / 2);
+    function dateSubTable(slice) {
+      if (!slice.length) return '';
+      return '<table class="rcp-tbl"><thead><tr><th class="l">Date</th><th class="c">Type</th><th class="l">Topic</th><th class="c">Rating</th></tr></thead><tbody>' +
+        slice.map(function (w) {
+          var rCls = w.rating >= 3 ? 'gcell' : (w.rating === 2 ? 'ycell' : 'rcell');
+          var dShort = w.date ? String(w.date).slice(5) : '—';
+          return '<tr><td class="l">' + esc(dShort) + '</td><td class="c">' + esc(w.type) + '</td>' +
+            '<td class="l">' + esc(w.topic) + '</td><td class="c ' + rCls + '"><b>' + w.rating + '/4</b></td></tr>';
+        }).join('') + '</tbody></table>';
     }
+    rc += '<div class="rcp-2col">' + dateSubTable(workRows.slice(0, half)) + dateSubTable(workRows.slice(half)) + '</div>';
+  } else {
+    rc += '<p class="rc-empty">No CW/HW records recorded yet.</p>';
   }
 
-  // Section 2.5: Cross-Class / Year Same-Chapter Comparison (e.g. NINE vs TEN)
-  var allStuCt = [];
-  if (typeof chapterTestsForStudent === 'function') {
-    try { allStuCt = await chapterTestsForStudent(stu.id); } catch (e) { allStuCt = []; }
-  }
-  if (allStuCt.length) {
-    var allChapters = [];
-    try { allChapters = await allCached('chapters'); } catch (e) { allChapters = []; }
-    var chById = {};
-    allChapters.forEach(function (ch) { chById[ch.id] = ch; });
-
-    var cmpMap = {};
-    allStuCt.forEach(function (r) {
-      if (r.absent || r.pct === null) return;
-      var ch = chById[r.test.chapter_id];
-      if (!ch || !ch.title) return;
-      var subjName = (L.subjectById[r.test.subject_id] || {}).name || '';
-      var key = subjName.trim().toLowerCase() + '|' + String(ch.title).trim().toLowerCase().replace(/\s+/g, ' ');
-      var cObj = L.classById[r.test.class_id] || {};
-      var cLbl = clsWord(cObj.name || '') || clsName(cObj) || 'Class';
-      if (!cmpMap[key]) cmpMap[key] = { title: ch.title, subject: subjName || '—', byCls: {} };
-      if (!cmpMap[key].byCls[cLbl]) cmpMap[key].byCls[cLbl] = { sum: 0, n: 0, date: r.test.date || '' };
-      cmpMap[key].byCls[cLbl].sum += r.pct;
-      cmpMap[key].byCls[cLbl].n += 1;
-    });
-
-    var cmpRows = Object.keys(cmpMap).map(function (k) { return cmpMap[k]; })
-      .filter(function (item) { return Object.keys(item.byCls).length >= 2; });
-
-    if (cmpRows.length) {
-      rc += '<div class="rc-sec">3. Same-Chapter Progress Comparison (e.g. NINE vs TEN)</div>' +
-        '<table class="rc-tbl"><thead><tr>' +
-          '<th class="l">Chapter</th><th class="l">Subject</th>' +
-          '<th class="c">Previous Class</th><th class="c">Current Class</th><th class="c">Change</th>' +
-        '</tr></thead><tbody>' +
-        cmpRows.map(function (item) {
-          var labels = Object.keys(item.byCls).sort(function (a, b) {
-            return String(item.byCls[a].date || '').localeCompare(String(item.byCls[b].date || ''));
-          });
-          var prevL = labels[0], curL = labels[labels.length - 1];
-          var prevAvg = Math.round((item.byCls[prevL].sum / item.byCls[prevL].n) * 10) / 10;
-          var curAvg = Math.round((item.byCls[curL].sum / item.byCls[curL].n) * 10) / 10;
-          var diff = Math.round((curAvg - prevAvg) * 10) / 10;
-          var diffCls = diff > 0 ? 'ok' : (diff < 0 ? 'bad' : '');
-          var diffTxt = (diff > 0 ? '▲ +' : (diff < 0 ? '▼ ' : '')) + diff + '%';
-          return '<tr>' +
-            '<td class="l"><b>' + esc(item.title) + '</b></td>' +
-            '<td class="l">' + esc(item.subject) + '</td>' +
-            '<td class="c">' + esc(prevL) + ': <b>' + prevAvg + '%</b></td>' +
-            '<td class="c">' + esc(curL) + ': <b>' + curAvg + '%</b></td>' +
-            '<td class="c ' + diffCls + '">' + diffTxt + '</td>' +
-          '</tr>';
-        }).join('') +
-        '</tbody></table>';
-    }
-  }
-
-  // Teacher's Remarks & Signature Lines
-  rc += '<div class="rc-remarks"><b>Teacher\'s Remarks:</b>' +
-    '<div class="rc-line"></div><div class="rc-line"></div></div>';
-
+  // 3-column signature block
   rc += '<div class="rc-sigs">' +
-    '<div><span>Subject Teacher</span></div>' +
-    '<div><span>Class Teacher</span></div>' +
-    '<div><span>Principal / Headmaster</span></div>' +
+    '<div><span>Class teacher</span></div>' +
+    '<div><span>Guardian</span></div>' +
+    '<div><span>Principal</span></div>' +
   '</div>';
 
   rc += '<p class="rc-foot">Generated ' + esc(ymd()) + ' · ' + esc(gradeScaleText()) + '.</p>';
@@ -920,8 +1092,9 @@ function bindReportHandlers() {
   // pickers (all screens) — single delegated change handler, bound once
   on('change', '[data-rs]', function (e, t) {
     var kind = t.dataset.rs;
-    if (kind === 'stu') return go('studentreport', { stu: t.value, sess: (q('[data-rs=stusess]') || {}).value });
-    if (kind === 'stusess') return go('studentreport', { stu: (q('[data-rs=stu]') || {}).value, sess: t.value });
+    if (kind === 'stu') return go('studentreport', { stu: t.value, sub: (q('[data-rs=stusub]') || {}).value, sess: (q('[data-rs=stusess]') || {}).value });
+    if (kind === 'stusub') return go('studentreport', { stu: (q('[data-rs=stu]') || {}).value, sub: t.value, sess: (q('[data-rs=stusess]') || {}).value });
+    if (kind === 'stusess') return go('studentreport', { stu: (q('[data-rs=stu]') || {}).value, sub: (q('[data-rs=stusub]') || {}).value, sess: t.value });
     if (kind === 'cls') return go('classreport', { cls: t.value });           // exam resets to first of class
     if (kind === 'exam') return go('classreport', { cls: (q('[data-rs=cls]') || {}).value, exam: t.value });
     if (kind === 'ccls') return go('chapterperf', { cls: t.value });          // subject resets

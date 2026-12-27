@@ -98,11 +98,13 @@ function chubBindFilters(holder, clsId, subId, chId, tab, L, ch) {
   if (addMtBtn && ch) {
     addMtBtn.onclick = function () {
       var body = '<div class="field"><label>Test title (e.g. Micro Test 1, CT-1)</label><input name="mt-title" type="text" placeholder="CT-1"></div>' +
+        '<div class="field"><label>Topic (shown on Student Report)</label><input name="mt-topic" type="text" placeholder="e.g. Venn diagrams"></div>' +
         '<div class="field"><label>Date</label><input name="mt-date" type="date" value="' + esc(ymd()) + '"></div>' +
         '<div class="field"><label>Full mark</label><input name="mt-full" type="number" min="1" value="10"></div>' +
         '<div class="field"><label>Pass %</label><input name="mt-pass" type="number" min="0" max="100" value="40"></div>';
       modal('Add micro-test for ' + ch.title, body, async function (bg) {
         var title = q('[name="mt-title"]', bg).value.trim() || 'Micro Test';
+        var topic = q('[name="mt-topic"]', bg).value.trim();
         var date = q('[name="mt-date"]', bg).value;
         var full = Number(q('[name="mt-full"]', bg).value) || 10;
         var pass = Number(q('[name="mt-pass"]', bg).value) || 40;
@@ -111,6 +113,7 @@ function chubBindFilters(holder, clsId, subId, chId, tab, L, ch) {
           subject_id: subId,
           chapter_id: ch.id,
           title: title,
+          note: topic,
           date: date,
           full_mark: full,
           pass_pct: pass

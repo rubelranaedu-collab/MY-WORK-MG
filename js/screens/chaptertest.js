@@ -447,7 +447,7 @@ function ctTestModal(L, chapters, test, clsFilter) {
     { name: 'chapter_id', label: 'Chapter', options: ctChapOpts(chapters, L, classId, subjectId) },
     { name: 'full_mark', label: 'Full marks (typed once for the whole test)', type: 'number', number: true, default: 25 },
     { name: 'pass_pct', label: 'Pass at % — anything below this is F', type: 'number', number: true, default: gradePassMin() },
-    { name: 'note', label: 'Note', type: 'textarea' }
+    { name: 'note', label: 'Topic / note (e.g. Venn diagrams, Chords and arcs)', type: 'textarea' }
   ];
 
   var data = test ? {

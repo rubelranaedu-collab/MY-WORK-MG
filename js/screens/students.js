@@ -1905,8 +1905,8 @@ async function renderDailySubmissionScreen(holder, params) {
       var score = cm && !cm.absent ? String(Math.round((Number(cm.obtained) || 0) * 100) / 100) : '';
       return '<tr data-sid="' + esc(s.id) + '">' +
         '<td><b>' + esc(s.name) + '</b><br><span class="muted" style="font-size:11px">' + esc(s.roll || '') + '</span></td>' +
-        '<td><select name="response_' + esc(s.id) + '">' + levelOpts(cur.response_level, [1, 2, 3, 4]) + '</select></td>' +
-        '<td><select name="perf_' + esc(s.id) + '">' + levelOpts(cur.performance_level, [1, 2, 3, 4]) + '</select></td>' +
+        '<td><select name="response_' + esc(s.id) + '">' + levelOpts(cur.response_level, [0, 1, 2, 3, 4]) + '</select></td>' +
+        '<td><select name="perf_' + esc(s.id) + '">' + levelOpts(cur.performance_level, [0, 1, 2, 3, 4]) + '</select></td>' +
         '<td><input name="ct_' + esc(s.id) + '" type="number" min="0" max="' + esc(ctFull || '') + '" step="0.25" value="' + esc(score) + '"' +
           ' placeholder="' + (cm && cm.absent ? 'absent' : '—') + '" style="width:70px"' + (pickedTest ? '' : ' disabled') + '>' +
           (cm && cm.absent ? '<br><span class="muted" style="font-size:11px">saved: absent</span>' : '') + '</td>' +
