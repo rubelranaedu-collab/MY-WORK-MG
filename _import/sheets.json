@@ -1,0 +1,296 @@
+[
+ {
+  "name": "Tasks",
+  "gid": "1",
+  "rows": 7,
+  "cols": 6,
+  "header": "Task ID | Date Added | Task Name | Status | Deadline | Progress"
+ },
+ {
+  "name": "Lesson_Plan",
+  "gid": "2",
+  "rows": 9,
+  "cols": 18,
+  "header": "ID | Class | Section | Subject | Chapter | Day | Date | Learning Outcomes | Success Criteria | Starter / Opening Activity | Main Teaching / Lesson Flow | Group "
+ },
+ {
+  "name": "Chapter_Plans",
+  "gid": "3",
+  "rows": 2,
+  "cols": 12,
+  "header": "ID | Class | Section | Subject | Chapter | Start Date | End Date | Test Date | Lesson Link | Test Link | Day Adjust | Added"
+ },
+ {
+  "name": "Students_Archive",
+  "gid": "4",
+  "rows": 3,
+  "cols": 9,
+  "header": "Student ID | Student Name | Class | Section | Parent Phone | Religion | Gender | Archived On | Archived By"
+ },
+ {
+  "name": "Class_Materials",
+  "gid": "5",
+  "rows": 1,
+  "cols": 7,
+  "header": "ID | Class | Section | Subject | Title | Link | Added"
+ },
+ {
+  "name": "ClassTeacher_Report",
+  "gid": "6",
+  "rows": 32,
+  "cols": 18,
+  "header": "Record ID | Session | Date | Class | Section | Student ID | Student Name | Subject | Lesson Delivered | Response Level | CW Level | HW Level | Class Performance"
+ },
+ {
+  "name": "DutyChecklist",
+  "gid": "7",
+  "rows": 294,
+  "cols": 8,
+  "header": "Session | ExamName | Date | Room | Teacher | Checked | CheckedAt | CheckedBy"
+ },
+ {
+  "name": "Exam_Settings",
+  "gid": "8",
+  "rows": 7,
+  "cols": 5,
+  "header": "Session | Exam Name | Status | Start Date | End Date"
+ },
+ {
+  "name": "TeacherAbsences",
+  "gid": "9",
+  "rows": 68,
+  "cols": 3,
+  "header": "TeacherName | Date | Reason"
+ },
+ {
+  "name": "ExamTypeDates",
+  "gid": "10",
+  "rows": 77,
+  "cols": 4,
+  "header": "Session | ExamName | RoomType | Date"
+ },
+ {
+  "name": "SeatPlans",
+  "gid": "11",
+  "rows": 731,
+  "cols": 9,
+  "header": "Session | ExamName | Room | SeatID | StudentID | StudentName | Class | Section | Timestamp"
+ },
+ {
+  "name": "Scrutiny_Records",
+  "gid": "12",
+  "rows": 151,
+  "cols": 6,
+  "header": "Class | Subject | ScrutinyTeacher | NoOfCopy | DistDate | ReceiveDate"
+ },
+ {
+  "name": "Exam_Copies",
+  "gid": "13",
+  "rows": 1,
+  "cols": 15,
+  "header": "Session | Exam | Room | Class | Section | Students | Absent | Expected Copies | Copies Received | Difference | Invigilator | Receiving Staff | Received Date | R"
+ },
+ {
+  "name": "Subject_Allocation",
+  "gid": "14",
+  "rows": 1,
+  "cols": 5,
+  "header": "Class | Section | Subject | Teacher | Target_Classes"
+ },
+ {
+  "name": "Period_Times",
+  "gid": "15",
+  "rows": 9,
+  "cols": 3,
+  "header": "Period | Start | End"
+ },
+ {
+  "name": "Class_Info",
+  "gid": "16",
+  "rows": 48,
+  "cols": 3,
+  "header": "Class | Section | Section Teacher"
+ },
+ {
+  "name": "Teachers",
+  "gid": "17",
+  "rows": 97,
+  "cols": 4,
+  "header": "Name | Phone Number | Designation | Status"
+ },
+ {
+  "name": "Users",
+  "gid": "18",
+  "rows": 0,
+  "cols": 0,
+  "header": ""
+ },
+ {
+  "name": "Master_Routine",
+  "gid": "19",
+  "rows": 1144,
+  "cols": 6,
+  "header": "Day | Period | Class | Section | Subject | Teacher"
+ },
+ {
+  "name": "Exam_Routine",
+  "gid": "20",
+  "rows": 101,
+  "cols": 10,
+  "header": "Session | Exam | Date | Day | Class | Section | Subject | Start Time | End Time | Room/Note"
+ },
+ {
+  "name": "Proxy_Logs",
+  "gid": "21",
+  "rows": 1,
+  "cols": 9,
+  "header": "Timestamp | Date | Day | Period | Class | Section | Subject | Absent Teacher | Proxy Teacher"
+ },
+ {
+  "name": "DutyRoster",
+  "gid": "22",
+  "rows": 803,
+  "cols": 6,
+  "header": "ID | Date | Room | Teacher | ExamName | Session"
+ },
+ {
+  "name": "Master_Rooms",
+  "gid": "23",
+  "rows": 33,
+  "cols": 4,
+  "header": "Room_No | Total_Capacity | Grid_Layout | Status"
+ },
+ {
+  "name": "QB_MCQ",
+  "gid": "24",
+  "rows": 195,
+  "cols": 11,
+  "header": "Class | Subject | Chapter | Stem | Question | Option A | Option B | Option C | Option D | Answer | Board"
+ },
+ {
+  "name": "QB_SQ",
+  "gid": "25",
+  "rows": 1,
+  "cols": 7,
+  "header": "Class | Subject | Chapter | Question | Answer Key | Marks | Board"
+ },
+ {
+  "name": "QB_TypeWise",
+  "gid": "26",
+  "rows": 91,
+  "cols": 7,
+  "header": "Class | Subject | Chapter | TypeName | Question | Solution | Board"
+ },
+ {
+  "name": "Quiz",
+  "gid": "27",
+  "rows": 148,
+  "cols": 14,
+  "header": "Quiz ID | Date | Session | Class | Section | Subject | Tournament Name | Quiz Title | Total MCQ | Student ID | Student Name | Correct | Wrong | Total Score"
+ },
+ {
+  "name": "QB_CQ",
+  "gid": "28",
+  "rows": 11,
+  "cols": 11,
+  "header": "Class | Subject | Chapter | Stem / Scenario | Q_a | Ans_a | Q_b | Ans_b | Q_c | Ans_c | Board"
+ },
+ {
+  "name": "QB_Settings",
+  "gid": "29",
+  "rows": 52,
+  "cols": 4,
+  "header": "TEN | Mathematics | Chapter 2: Set and Functions | "
+ },
+ {
+  "name": "Habits",
+  "gid": "30",
+  "rows": 3,
+  "cols": 8,
+  "header": "Date | Diary | Walking | Water | Reading | Lesson Plan | Meditation | Early Wakeup"
+ },
+ {
+  "name": "Ledger",
+  "gid": "31",
+  "rows": 82,
+  "cols": 7,
+  "header": "Transaction ID | Date | Type | Category | Description | Amount | Account"
+ },
+ {
+  "name": "Shop Dues",
+  "gid": "32",
+  "rows": 1,
+  "cols": 7,
+  "header": "Due ID | Date | Shop Type | Items | Amount | Status | Paid Date"
+ },
+ {
+  "name": "Settings",
+  "gid": "33",
+  "rows": 20,
+  "cols": 3,
+  "header": "Income Categories | Expense Categories | "
+ },
+ {
+  "name": "Students",
+  "gid": "34",
+  "rows": 1233,
+  "cols": 7,
+  "header": "Student ID | Student Name | Class | Section | Parent Phone | Religion | Gender"
+ },
+ {
+  "name": "Class Info",
+  "gid": "35",
+  "rows": 1262,
+  "cols": 4,
+  "header": "Session | ID | Class | Section"
+ },
+ {
+  "name": "Student Info",
+  "gid": "36",
+  "rows": 1264,
+  "cols": 7,
+  "header": "Sl. | ID | Student Name | Father's Name | Mobile | Status | Religion"
+ },
+ {
+  "name": "Teacher",
+  "gid": "37",
+  "rows": 95,
+  "cols": 9,
+  "header": "SL | Name | Mobile | Subject | Designation | Emp ID | Joining Date | Expiry Date | Email"
+ },
+ {
+  "name": "Reports",
+  "gid": "38",
+  "rows": 137,
+  "cols": 11,
+  "header": "Report ID | Date | Student ID | Student Name | Class | Section | Subject | HW | CW | Observation | Solution"
+ },
+ {
+  "name": "Lessons",
+  "gid": "39",
+  "rows": 7,
+  "cols": 8,
+  "header": "Lesson ID | Date | Class | Section | Subject | Topic | CW | HW"
+ },
+ {
+  "name": "Marks",
+  "gid": "40",
+  "rows": 124,
+  "cols": 14,
+  "header": "Record ID | Date | Student ID | Student Name | Class | Section | Subject | Exam Type | Topic | Score | Total Mark | MCQ Marks | CQ Marks | Practical Marks"
+ },
+ {
+  "name": "Budgets",
+  "gid": "41",
+  "rows": 10,
+  "cols": 3,
+  "header": "Month | Category | Amount"
+ },
+ {
+  "name": "Support",
+  "gid": "42",
+  "rows": 1,
+  "cols": 7,
+  "header": "Date | ID | Name | Class | Section | Topic | Details"
+ }
+]

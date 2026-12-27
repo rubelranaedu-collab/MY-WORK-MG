@@ -539,7 +539,10 @@ var DEFAULT_SESSIONS = ['2026', '2027', '2028'];
 
 function getSessionList() {
   var set = {};
+  var curY = new Date().getFullYear();
   DEFAULT_SESSIONS.forEach(function (y) { set[y] = true; });
+  set[String(curY)] = true;
+  set[String(curY + 1)] = true;
   try {
     var saved = JSON.parse(localStorage.getItem(SESSIONS_LIST_KEY) || '[]');
     if (Array.isArray(saved)) saved.forEach(function (y) {
@@ -558,10 +561,11 @@ function getSessionList() {
 }
 
 function getSession() {
+  var curYear = String(new Date().getFullYear());
   try {
     var v = localStorage.getItem(SESSION_KEY);
-    return v === null ? '2026' : v;
-  } catch (e) { return '2026'; }
+    return v === null ? curYear : v;
+  } catch (e) { return curYear; }
 }
 
 function setSession(v) {
@@ -584,14 +588,16 @@ function addSession(yearStr) {
 function rowMatchesSession(row, sess) {
   var target = sess === undefined ? getSession() : sess;
   if (!target || target === 'all') return true;
-  if (!row) return true;
+  if (!row) return false;
   var rSess = String(row.session || '').trim();
   if (rSess) return rSess === target;
-  /* fall back to date year when a row has no explicit session column */
-  if (/^\d{4}$/.test(target) && row.date) {
-    return String(row.date).slice(0, 4) === target;
+  /* fall back to any date field's year when a row has no explicit session column */
+  if (/^\d{4}$/.test(target)) {
+    var d = row.date || row.exam_date || row.given_date || row.submit_date || row.week_start || row.created_at || '';
+    if (d) return String(d).slice(0, 4) === target;
+    return false;
   }
-  return true;
+  return false;
 }
 
 function filterBySession(rows, sess) {

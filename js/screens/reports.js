@@ -87,8 +87,12 @@ async function renderStudentReport(holder, params) {
   var L = await lookups();
   var school = await getSchool() || { name: 'My School' };
 
+  var sess = params.sess || (typeof getSession === 'function' ? getSession() : 'all');
+  var sessList = (typeof getSessionList === 'function' ? getSessionList() : ['2026', '2027', '2028']);
+  var sessOpts = sessList.map(function (y) { return { value: y, label: 'Session ' + y }; })
+    .concat([{ value: 'all', label: 'All years' }]);
+
   var active = L.students.filter(function (s) { return s.status !== 'archived'; });
-  // student picker (ordered by class then roll)
   active.sort(function (a, b) {
     var ca = (L.classById[a.class_id] || {}).name || '', cb = (L.classById[b.class_id] || {}).name || '';
     return ca.localeCompare(cb) || String(a.roll || '').localeCompare(String(b.roll || ''), undefined, { numeric: true });
@@ -97,11 +101,13 @@ async function renderStudentReport(holder, params) {
   var stu = (L.studentById[stuId] && L.studentById[stuId].status !== 'archived') ? L.studentById[stuId] : active[0] || null;
 
   var picker = filterBar(
-    '<label style="margin-right:8px">Student</label>' +
+    '<label style="margin-right:6px">Student</label>' +
     selectHtml(null, active.map(function (s) {
       var cn = clsName(L.classById[s.class_id]) || '';
       return { value: s.id, label: s.name + (s.roll ? ' (' + s.roll + ')' : '') + (cn ? ' · ' + cn : '') };
-    }), stuId, '').replace('<select name="">', '<select data-rs="stu">')
+    }), stuId, '').replace('<select name="">', '<select data-rs="stu">') +
+    '<label style="margin-left:10px;margin-right:6px">Session</label>' +
+    selectHtml(null, sessOpts, sess, '').replace('<select name="">', '<select data-rs="stusess">')
   );
   var html = page('Student report', schoolName(school), '<button class="btn" data-print-stu>Print report card</button>');
   html += picker;
@@ -111,17 +117,47 @@ async function renderStudentReport(holder, params) {
     return;
   }
 
-  // exams belonging to this student's class, chronological
   var classId = stu.class_id;
-  var clsExams = L.exams.filter(function (e) { return e.class_id === classId; })
-    .sort(function (a, b) { return String(a.exam_date || '').localeCompare(String(b.exam_date || '')); });
+  var clsObj = L.classById[classId] || null;
+  var clsLabel = clsName(clsObj) || '—';
 
-  // attendance + CW/HW completion
+  // Exams belonging to this student's class (filtered by session), chronological
+  var clsExams = L.exams.filter(function (e) {
+    return e.class_id === classId &&
+      (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: e.session, date: e.exam_date }, sess));
+  }).sort(function (a, b) { return String(a.exam_date || '').localeCompare(String(b.exam_date || '')); });
+
+  // Attendance + CW/HW (filtered by session)
   var att = await attendanceSummary(stu.id);
-  var cwhw = (await allCached('cwhw_status')).filter(function (x) { return x.student_id === stu.id; });
-  var cwDone = cwhw.filter(function (x) { return x.status === 'done'; }).length;
+  var cwhwEntries = (await allCached('cwhw')).filter(function (e) {
+    return e.class_id === classId &&
+      (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: e.session, date: e.given_date }, sess));
+  });
+  var cwhwEntryIds = {};
+  cwhwEntries.forEach(function (e) { cwhwEntryIds[e.id] = true; });
+  var cwhw = (await allCached('cwhw_status')).filter(function (x) {
+    return x.student_id === stu.id && (sess === 'all' || !cwhwEntries.length || cwhwEntryIds[x.entry_id]);
+  });
+  var cwDone = cwhw.filter(function (x) { return x.status === 'done' || x.status === 'late'; }).length;
+  var cwMissed = cwhw.filter(function (x) { return x.status && x.status !== 'done' && x.status !== 'late'; }).length;
+  var cwDonePct = cwhw.length ? Math.round((cwDone / cwhw.length) * 100) : null;
+  var cwMissPct = cwhw.length ? Math.round((cwMissed / cwhw.length) * 100) : null;
 
-  // build the exam rows: for each exam run examResults and grab this student's row
+  // Chapter tests (CA / micro-tests, filtered by session)
+  var ctLines = [];
+  if (typeof chapterTestsForStudent === 'function') {
+    try {
+      ctLines = (await chapterTestsForStudent(stu.id)).filter(function (r) {
+        return typeof rowMatchesSession !== 'function' || rowMatchesSession(r.test, sess);
+      });
+    } catch (e) { ctLines = []; }
+  }
+  var ctAppeared = ctLines.filter(function (r) { return !r.absent && r.pct !== null; });
+  var ctAvgPct = ctAppeared.length
+    ? Math.round((ctAppeared.reduce(function (s, r) { return s + r.pct; }, 0) / ctAppeared.length) * 10) / 10
+    : null;
+
+  // Exam results
   var examRows = [];
   for (var i = 0; classId && i < clsExams.length; i++) {
     var exam = clsExams[i];
@@ -134,60 +170,209 @@ async function renderStudentReport(holder, params) {
       lines: row ? row.lines : []
     });
   }
+  var gradedExams = examRows.filter(function (r) { return r.found && r.pct !== null; });
+  var termAvgPct = gradedExams.length
+    ? Math.round((gradedExams.reduce(function (s, r) { return s + r.pct; }, 0) / gradedExams.length) * 10) / 10
+    : null;
+  var termAvgGp = gradedExams.length
+    ? (gradedExams.reduce(function (s, r) { return s + (Number(r.gp) || 0); }, 0) / gradedExams.length)
+    : null;
 
-  // ---- printable report card (uses the .reportcard styles from style.css) ----
-  var rc = '<div class="reportcard"><div class="rc-head">' + reportLogos() + '<h2>' + esc(schoolName(school)) + '</h2>' +
-    '<p class="sub" style="margin:4px 0 0">' + esc(school.session ? 'Session ' + school.session + ' · ' : '') + 'Student Report Card</p></div>';
-  rc += '<div class="rc-meta">' +
-    '<span><b>Name:</b> ' + esc(stu.name) + '</span>' +
-    '<span><b>Class:</b> ' + esc(clsName(L.classById[classId]) || '—') + '</span>' +
-    '<span><b>Roll:</b> ' + esc(stu.roll || '—') + '</span>' +
-    '<span><b>Attendance:</b> ' + att.rate + '%</span>' +
-    '<span><b>CW/HW done:</b> ' + cwDone + (cwhw.length ? '/' + cwhw.length : '') + '</span>' +
+  var ctRule = await gradeRule();
+  var sessLabel = (sess && sess !== 'all') ? sess : (school.session || 'All years');
+  var statusLabel = String(stu.status || 'active').replace(/^./, function (c) { return c.toUpperCase(); });
+
+  // ---- Compact, Professional Report Card ----
+  var rc = '<div class="reportcard rc-pro">';
+
+  // Header
+  rc += '<div class="rc-head">' + reportLogos() +
+    '<h2>' + esc(schoolName(school)) + '</h2>' +
+    '<p class="rc-sub">OFFICIAL STUDENT PROGRESS REPORT · SESSION ' + esc(sessLabel) + '</p>' +
     '</div>';
 
+  // Structured Student Info Grid
+  rc += '<table class="rc-info"><tbody>' +
+    '<tr>' +
+      '<th>Student Name</th><td><b>' + esc(stu.name) + '</b></td>' +
+      '<th>Class / Section</th><td>' + esc(clsLabel) + '</td>' +
+      '<th>Roll</th><td>' + esc(stu.roll || '—') + '</td>' +
+    '</tr>' +
+    '<tr>' +
+      '<th>Guardian Phone</th><td>' + esc(stu.guardian_phone || '—') + '</td>' +
+      '<th>Gender / Status</th><td>' + esc(stu.gender || '—') + ' · ' + esc(statusLabel) + '</td>' +
+      '<th>Report Date</th><td>' + esc(ymd()) + '</td>' +
+    '</tr>' +
+  '</tbody></table>';
+
+  // Compact 4-KPI Summary Strip
+  function kpiTone(val, good, warn) {
+    if (val === null || val === undefined || isNaN(val)) return 'gray';
+    if (val >= good) return 'green';
+    if (val >= warn) return 'amber';
+    return 'red';
+  }
+  rc += '<div class="rc-kpis">' +
+    '<div class="rc-kpi ' + kpiTone(att.total ? att.rate : null, 85, 70) + '">' +
+      '<div class="k-lbl">Attendance</div>' +
+      '<div class="k-val">' + (att.total ? att.rate + '%' : '—') + '</div>' +
+      '<div class="k-sub">P:' + att.present + ' · L:' + att.late + ' · A:' + att.absent + '</div>' +
+    '</div>' +
+    '<div class="rc-kpi ' + kpiTone(cwDonePct, 80, 60) + '">' +
+      '<div class="k-lbl">CW / HW Done</div>' +
+      '<div class="k-val">' + (cwDonePct !== null ? cwDonePct + '%' : '—') + '</div>' +
+      '<div class="k-sub">' + (cwhw.length ? cwDone + '/' + cwhw.length + ' · Missed ' + cwMissPct + '%' : 'No entries') + '</div>' +
+    '</div>' +
+    '<div class="rc-kpi ' + kpiTone(ctAvgPct, 65, 45) + '">' +
+      '<div class="k-lbl">CA / CT Avg</div>' +
+      '<div class="k-val">' + (ctAvgPct !== null ? ctAvgPct + '%' : '—') + '</div>' +
+      '<div class="k-sub">' + ctAppeared.length + ' / ' + ctLines.length + ' test(s)</div>' +
+    '</div>' +
+    '<div class="rc-kpi ' + kpiTone(termAvgPct, 65, 45) + '">' +
+      '<div class="k-lbl">Term Exam Avg</div>' +
+      '<div class="k-val">' + (termAvgPct !== null ? termAvgPct + '%' : '—') + '</div>' +
+      '<div class="k-sub">' + (termAvgGp !== null ? 'Avg GPA ' + gpFmt(termAvgGp) : gradedExams.length + ' exam(s)') + '</div>' +
+    '</div>' +
+  '</div>';
+
+  // Section 1: Term Exam Results (Subject Matrix + Compact Summary)
+  rc += '<div class="rc-sec">1. Term Examination Performance</div>';
   if (!classId) {
-    rc += emptyState('This student is not assigned to a class yet, so no exam records are available.');
+    rc += '<p class="rc-empty">Student is not assigned to a class yet.</p>';
   } else if (!examRows.length) {
-    rc += emptyState('No exams have been created for ' + esc(clsName(L.classById[classId]) || 'this class') + '.');
+    rc += '<p class="rc-empty">No term exams recorded for ' + esc(clsLabel) + (sess !== 'all' ? ' in session ' + esc(sess) : '') + '.</p>';
   } else {
-    // subject-level breakdown per exam, then a summary line table
     var subjects = {};
     examRows.forEach(function (r) { r.lines.forEach(function (l) { subjects[l.subject] = true; }); });
-    var subjectNames = Object.keys(subjects);
+    var subjectNames = Object.keys(subjects).sort();
 
-    // one row per subject, one column per exam (obtained/full)
     if (subjectNames.length) {
-      rc += '<div class="tablewrap"><table class="table"><tr><th>Subject</th>' +
-        examRows.map(function (r) { return '<th class="r">' + esc(r.exam.name) + '</th>'; }).join('') + '</tr><tbody>';
+      rc += '<table class="rc-tbl"><thead><tr><th class="l">Subject</th>' +
+        examRows.map(function (r) {
+          return '<th class="c">' + esc(r.exam.name) +
+            (r.exam.exam_date ? '<div class="th-sub">' + esc(r.exam.exam_date) + '</div>' : '') + '</th>';
+        }).join('') +
+        '</tr></thead><tbody>';
       subjectNames.forEach(function (sn) {
-        rc += '<tr><td>' + esc(sn) + '</td>' + examRows.map(function (r) {
+        rc += '<tr><td class="l"><b>' + esc(sn) + '</b></td>' + examRows.map(function (r) {
           var l = r.lines.filter(function (x) { return x.subject === sn; })[0];
-          return '<td class="r">' + (l ? esc(l.obtained) + '/' + esc(l.full) + ' <span class="muted">' + esc(l.grade) + '</span>' : '—') + '</td>';
+          if (!l) return '<td class="c muted">—</td>';
+          var grCls = l.grade === 'F' ? 'bad' : '';
+          return '<td class="c ' + grCls + '">' + esc(l.obtained) + '/' + esc(l.full) +
+            ' <span class="rc-gr">' + esc(l.grade) + '</span></td>';
         }).join('') + '</tr>';
       });
-      rc += '</tbody></table></div>';
+      rc += '</tbody>' +
+        '<tfoot><tr class="rc-sum"><td class="l">Overall % / GPA / Grade</td>' +
+          examRows.map(function (r) {
+            if (!r.found) return '<td class="c muted">—</td>';
+            return '<td class="c">' + pctFmt(r.pct) + ' · ' + gpFmt(r.gp) + ' · <b>' + esc(r.grade) + '</b>' +
+              ' <span class="' + (r.failed ? 'bad' : 'ok') + '">(' + (r.failed ? 'Fail' : 'Pass') + ')</span></td>';
+          }).join('') +
+        '</tr></tfoot></table>';
+    } else {
+      rc += '<p class="rc-empty">No subject marks entered for these exams yet.</p>';
     }
-
-    // summary: per-exam total %, GPA, grade, status
-    var cols = [
-      { label: 'Exam', key: 'name', render: function (r) { return esc(r.exam.name) + (r.exam.exam_date ? ' <span class="muted">' + esc(r.exam.exam_date) + '</span>' : ''); } },
-      { label: 'Total', align: 'right', render: function (r) { return r.found ? pctFmt(r.pct) : '—'; } },
-      { label: 'GPA', align: 'right', render: function (r) { return r.found ? gpFmt(r.gp) : '—'; } },
-      { label: 'Grade', align: 'right', render: function (r) { return r.found ? chip(r.grade, gradeTone(r.grade)) : '—'; } },
-      { label: 'Status', render: function (r) { return !r.found ? chip('No marks', 'gray') : (r.failed ? chip('Fail', 'red') : chip('Pass', 'green')); } }
-    ];
-    rc += '<div style="margin-top:14px">' + tableHtml(cols, examRows, { empty: 'No results recorded yet.' }) + '</div>';
   }
 
-  rc += '<div class="chip-row" style="margin-top:16px">' +
-    chip('Attendance ' + att.rate + '%', att.rate >= 90 ? 'green' : (att.rate >= 75 ? 'amber' : 'red')) +
-    chip('Present ' + att.present + ' · Late ' + att.late + ' · Absent ' + att.absent + ' / ' + att.total, 'gray') +
-    chip('CW/HW ' + cwDone + (cwhw.length ? ' / ' + cwhw.length : '') + ' done', 'blue') +
-    '</div>';
-  await gradeRule();
-  rc += '<p class="muted" style="font-size:11px;margin-top:12px">Generated ' + esc(ymd()) +
-    ' · ' + esc(gradeScaleText()) + '.</p>';
+  // Section 2: Chapter Tests / CA Summary (compact, only up to 12 most recent if very long)
+  rc += '<div class="rc-sec">2. Chapter Tests (CA / Micro-Tests)</div>';
+  if (!ctLines.length) {
+    rc += '<p class="rc-empty">No chapter test marks recorded for this session.</p>';
+  } else {
+    var shownCt = ctLines.slice(0, 12);
+    rc += '<table class="rc-tbl"><thead><tr>' +
+      '<th class="l">Date</th><th class="l">Test</th><th class="l">Subject</th>' +
+      '<th class="c">Score</th><th class="c">%</th><th class="c">Grade</th>' +
+      '</tr></thead><tbody>' +
+      shownCt.map(function (r) {
+        var subjName = (L.subjectById[r.test.subject_id] || {}).name || '—';
+        var scoreTxt = r.absent ? '<span class="bad">Ab</span>' : (esc(Math.round(r.obtained * 100) / 100) + ' / ' + esc(r.full || '—'));
+        var pctTxt = (r.absent || r.pct === null) ? '—' : (Math.round(r.pct) + '%');
+        var grTxt = (r.absent || r.pct === null) ? '—' : gradeFor(r.pct, ctRule, r.test.pass_pct).grade;
+        return '<tr>' +
+          '<td class="l">' + esc(r.test.date || '—') + '</td>' +
+          '<td class="l"><b>' + esc(ctLabel(r.test)) + '</b></td>' +
+          '<td class="l">' + esc(subjName) + '</td>' +
+          '<td class="c">' + scoreTxt + '</td>' +
+          '<td class="c">' + esc(pctTxt) + '</td>' +
+          '<td class="c"><b>' + esc(grTxt) + '</b></td>' +
+        '</tr>';
+      }).join('') +
+      '</tbody></table>';
+    if (ctLines.length > shownCt.length) {
+      rc += '<p class="rc-note">Showing latest ' + shownCt.length + ' of ' + ctLines.length + ' chapter tests.</p>';
+    }
+  }
+
+  // Section 2.5: Cross-Class / Year Same-Chapter Comparison (e.g. NINE vs TEN)
+  var allStuCt = [];
+  if (typeof chapterTestsForStudent === 'function') {
+    try { allStuCt = await chapterTestsForStudent(stu.id); } catch (e) { allStuCt = []; }
+  }
+  if (allStuCt.length) {
+    var allChapters = [];
+    try { allChapters = await allCached('chapters'); } catch (e) { allChapters = []; }
+    var chById = {};
+    allChapters.forEach(function (ch) { chById[ch.id] = ch; });
+
+    var cmpMap = {};
+    allStuCt.forEach(function (r) {
+      if (r.absent || r.pct === null) return;
+      var ch = chById[r.test.chapter_id];
+      if (!ch || !ch.title) return;
+      var subjName = (L.subjectById[r.test.subject_id] || {}).name || '';
+      var key = subjName.trim().toLowerCase() + '|' + String(ch.title).trim().toLowerCase().replace(/\s+/g, ' ');
+      var cObj = L.classById[r.test.class_id] || {};
+      var cLbl = clsWord(cObj.name || '') || clsName(cObj) || 'Class';
+      if (!cmpMap[key]) cmpMap[key] = { title: ch.title, subject: subjName || '—', byCls: {} };
+      if (!cmpMap[key].byCls[cLbl]) cmpMap[key].byCls[cLbl] = { sum: 0, n: 0, date: r.test.date || '' };
+      cmpMap[key].byCls[cLbl].sum += r.pct;
+      cmpMap[key].byCls[cLbl].n += 1;
+    });
+
+    var cmpRows = Object.keys(cmpMap).map(function (k) { return cmpMap[k]; })
+      .filter(function (item) { return Object.keys(item.byCls).length >= 2; });
+
+    if (cmpRows.length) {
+      rc += '<div class="rc-sec">3. Same-Chapter Progress Comparison (e.g. NINE vs TEN)</div>' +
+        '<table class="rc-tbl"><thead><tr>' +
+          '<th class="l">Chapter</th><th class="l">Subject</th>' +
+          '<th class="c">Previous Class</th><th class="c">Current Class</th><th class="c">Change</th>' +
+        '</tr></thead><tbody>' +
+        cmpRows.map(function (item) {
+          var labels = Object.keys(item.byCls).sort(function (a, b) {
+            return String(item.byCls[a].date || '').localeCompare(String(item.byCls[b].date || ''));
+          });
+          var prevL = labels[0], curL = labels[labels.length - 1];
+          var prevAvg = Math.round((item.byCls[prevL].sum / item.byCls[prevL].n) * 10) / 10;
+          var curAvg = Math.round((item.byCls[curL].sum / item.byCls[curL].n) * 10) / 10;
+          var diff = Math.round((curAvg - prevAvg) * 10) / 10;
+          var diffCls = diff > 0 ? 'ok' : (diff < 0 ? 'bad' : '');
+          var diffTxt = (diff > 0 ? '▲ +' : (diff < 0 ? '▼ ' : '')) + diff + '%';
+          return '<tr>' +
+            '<td class="l"><b>' + esc(item.title) + '</b></td>' +
+            '<td class="l">' + esc(item.subject) + '</td>' +
+            '<td class="c">' + esc(prevL) + ': <b>' + prevAvg + '%</b></td>' +
+            '<td class="c">' + esc(curL) + ': <b>' + curAvg + '%</b></td>' +
+            '<td class="c ' + diffCls + '">' + diffTxt + '</td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table>';
+    }
+  }
+
+  // Teacher's Remarks & Signature Lines
+  rc += '<div class="rc-remarks"><b>Teacher\'s Remarks:</b>' +
+    '<div class="rc-line"></div><div class="rc-line"></div></div>';
+
+  rc += '<div class="rc-sigs">' +
+    '<div><span>Subject Teacher</span></div>' +
+    '<div><span>Class Teacher</span></div>' +
+    '<div><span>Principal / Headmaster</span></div>' +
+  '</div>';
+
+  rc += '<p class="rc-foot">Generated ' + esc(ymd()) + ' · ' + esc(gradeScaleText()) + '.</p>';
   rc += '</div>'; /* /reportcard */
 
   html += rc;
@@ -735,7 +920,8 @@ function bindReportHandlers() {
   // pickers (all screens) — single delegated change handler, bound once
   on('change', '[data-rs]', function (e, t) {
     var kind = t.dataset.rs;
-    if (kind === 'stu') return go('studentreport', { stu: t.value });
+    if (kind === 'stu') return go('studentreport', { stu: t.value, sess: (q('[data-rs=stusess]') || {}).value });
+    if (kind === 'stusess') return go('studentreport', { stu: (q('[data-rs=stu]') || {}).value, sess: t.value });
     if (kind === 'cls') return go('classreport', { cls: t.value });           // exam resets to first of class
     if (kind === 'exam') return go('classreport', { cls: (q('[data-rs=cls]') || {}).value, exam: t.value });
     if (kind === 'ccls') return go('chapterperf', { cls: t.value });          // subject resets

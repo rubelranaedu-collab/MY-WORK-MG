@@ -1,0 +1,10 @@
+[
+ { "name": "Students", "gid": "34", "cols": [ { "i": 2, "label": "Class", "max": 30 }, { "i": 3, "label": "Section", "max": 30 }, { "i": 5, "label": "Religion", "max": 8 }, { "i": 6, "label": "Gender", "max": 8 } ] },
+ { "name": "Class_Info", "gid": "16", "cols": [ { "i": 0, "label": "Class", "max": 30 }, { "i": 1, "label": "Section", "max": 30 }, { "i": 2, "label": "Teacher", "max": 12 } ] },
+ { "name": "Master_Routine", "gid": "19", "cols": [ { "i": 0, "label": "Day", "max": 10 }, { "i": 1, "label": "Period", "max": 14 }, { "i": 2, "label": "Class", "max": 30 }, { "i": 3, "label": "Section", "max": 30 }, { "i": 4, "label": "Subject", "max": 30 } ] },
+ { "name": "Marks", "gid": "40", "cols": [ { "i": 4, "label": "Class", "max": 30 }, { "i": 5, "label": "Section", "max": 30 }, { "i": 6, "label": "Subject", "max": 30 }, { "i": 7, "label": "ExamType", "max": 20 }, { "i": 8, "label": "Topic", "max": 12 } ] },
+ { "name": "Teachers", "gid": "17", "cols": [ { "i": 2, "label": "Designation", "max": 15 }, { "i": 3, "label": "Status", "max": 6 } ] },
+ { "name": "Exam_Routine", "gid": "20", "cols": [ { "i": 1, "label": "Exam", "max": 15 }, { "i": 4, "label": "Class", "max": 20 }, { "i": 6, "label": "Subject", "max": 20 } ] },
+ { "name": "Quiz", "gid": "27", "cols": [ { "i": 3, "label": "Class", "max": 20 }, { "i": 5, "label": "Subject", "max": 20 }, { "i": 6, "label": "Tournament", "max": 10 } ] },
+ { "name": "ClassTeacher_Report", "gid": "6", "cols": [ { "i": 3, "label": "Class", "max": 20 }, { "i": 7, "label": "Subject", "max": 20 }, { "i": 8, "label": "LessonDelivered", "max": 6 } ] }
+]

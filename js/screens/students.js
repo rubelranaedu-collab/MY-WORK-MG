@@ -993,9 +993,14 @@ async function renderStudentProfileScreen(holder, params) {
     '<button class="btn" data-act="edit-stu">Edit profile</button>' : '');
 
   var filterCls = params.cls || (stu ? stu.class_id : '');
+  var profSess = params.sess || (typeof getSession === 'function' ? getSession() : 'all');
+  var sessOpts = (typeof getSessionList === 'function' ? getSessionList() : ['2026', '2027', '2028'])
+    .map(function (y) { return { value: y, label: 'Session ' + y }; })
+    .concat([{ value: 'all', label: 'All years' }]);
   html += filterBar(
     scopeToggleHtml() +
     clsSectionFilterHtml(scopeClasses(L.classes), filterCls, { withAll: true }) +
+    '<label>Report year</label>' + selectHtml('flt-prof-sess', sessOpts, profSess) +
     '<input type="search" data-act="profile-search" placeholder="Search student name...">' +
     selectHtml('flt-stu',
       [{ value: '', label: '-- Choose a student --' }].concat(
@@ -1009,7 +1014,9 @@ async function renderStudentProfileScreen(holder, params) {
     STU_PROFILE_FLASH = null;
     holder.innerHTML = html + emptyState('Choose a student above (or open one from the Roster) to see their profile.');
     wireScopeToggle(holder);
-    q('[name="flt-stu"]', holder).onchange = function () { if (this.value) go('profile', { stu: this.value }); };
+    q('[name="flt-stu"]', holder).onchange = function () { if (this.value) go('profile', { stu: this.value, sess: profSess }); };
+  var sessSel = q('[name="flt-prof-sess"]', holder);
+  if (sessSel) sessSel.onchange = function () { go('profile', { cls: filterCls, stu: stu ? stu.id : '', sess: this.value }); };
     wireClsSectionFilter(holder, function (v) { go('profile', { cls: v }); });
     return;
   }
@@ -1078,8 +1085,10 @@ async function renderStudentProfileScreen(holder, params) {
   html += card('Conduct records', conductHtml);
 
   // (b) CW/HW record
-  var cwhwAll = (await allCached('cwhw')).filter(function (e) { return e.class_id === stu.class_id; })
-    .sort(function (a, b) { return String(b.given_date).localeCompare(String(a.given_date)); });
+  var cwhwAll = (await allCached('cwhw')).filter(function (e) {
+    return e.class_id === stu.class_id &&
+      (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: e.session, date: e.given_date }, profSess));
+  }).sort(function (a, b) { return String(b.given_date).localeCompare(String(a.given_date)); });
   var cwStatus = await allCached('cwhw_status');
   var cwRows = cwhwAll.map(function (e) {
     var st = cwStatus.filter(function (x) { return x.entry_id === e.id && x.student_id === stu.id; })[0] || null;
@@ -1093,7 +1102,9 @@ async function renderStudentProfileScreen(holder, params) {
   var cwDonePct = cwMarked.length ? Math.round((cwDone / cwMarked.length) * 100) : null;
   var cwMissPct = cwMarked.length ? Math.round((cwMissed / cwMarked.length) * 100) : null;
 
-  var ctLines = await chapterTestsForStudent(stu.id);
+  var ctLines = (await chapterTestsForStudent(stu.id)).filter(function (r) {
+    return typeof rowMatchesSession !== 'function' || rowMatchesSession(r.test, profSess);
+  });
   var ctRule = await gradeRule();
   var ctAppeared = ctLines.filter(function (r) { return !r.absent && r.pct !== null; });
   var ctAvgPct = ctAppeared.length
@@ -1147,8 +1158,10 @@ async function renderStudentProfileScreen(holder, params) {
     : emptyState('No chapter test marks for ' + esc(stu.name) + ' yet. They appear here as soon as you enter them under Academics → Chapter test.'));
 
   // (c) exam results — run examResults per exam of this class and pull this student's row
-  var classExams = L.exams.filter(function (e) { return e.class_id === stu.class_id; })
-    .sort(function (a, b) { return String(b.exam_date || '').localeCompare(String(a.exam_date || '')); });
+  var classExams = L.exams.filter(function (e) {
+    return e.class_id === stu.class_id &&
+      (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: e.session, date: e.exam_date }, profSess));
+  }).sort(function (a, b) { return String(b.exam_date || '').localeCompare(String(a.exam_date || '')); });
   var examsHtml = '';
   for (var i = 0; i < classExams.length; i++) {
     var ex = classExams[i];
@@ -1181,7 +1194,9 @@ async function renderStudentProfileScreen(holder, params) {
   holder.innerHTML = html;
   wireScopeToggle(holder);
   stuApplyFlash(holder);
-  q('[name="flt-stu"]', holder).onchange = function () { if (this.value) go('profile', { stu: this.value }); };
+  q('[name="flt-stu"]', holder).onchange = function () { if (this.value) go('profile', { stu: this.value, sess: profSess }); };
+  var sessSel = q('[name="flt-prof-sess"]', holder);
+  if (sessSel) sessSel.onchange = function () { go('profile', { cls: filterCls, stu: stu ? stu.id : '', sess: this.value }); };
   wireClsSectionFilter(holder, function (v) { go('profile', { cls: v }); });
   var profSearch = q('[data-act="profile-search"]', holder);
   if (profSearch) profSearch.oninput = function () {
@@ -1198,7 +1213,7 @@ async function renderStudentProfileScreen(holder, params) {
   var promoteBtn = q('[data-act="promote-stu"]', holder);
   if (promoteBtn) promoteBtn.onclick = function () { openPromoteForm(L, stu); };
   var printBtn = q('[data-act="print-profile"]', holder);
-  if (printBtn) printBtn.onclick = function () { printStudentProfile(stu, holder); };
+  if (printBtn) printBtn.onclick = function () { printStudentProfile(stu, holder, profSess); };
 
   // picture: pick -> shrinkImage (260 px, about 20 KB) -> save -> re-render with the size
   var photoBtn = q('[data-act="photo-pick"]', holder);
@@ -1578,46 +1593,77 @@ async function renderCwhwEntryView(holder, L, entries, entry) {
 }
 
 /* ============ PRINT STUDENT PROFILE ============ */
-function printStudentProfile(stu, holder) {
+function printStudentProfile(stu, holder, profSess) {
   var base = appBaseUrl();
-  var css = '<link rel="stylesheet" href="' + base + 'style.css">';
+  var sessLbl = (!profSess || profSess === 'all') ? 'All years' : 'Session ' + profSess;
+  var logo = window.__schoolLogo || '';
   var w = window.open('', '_blank');
-  var content = q('.card', holder);
-  if (!content) { alert('Nothing to print.'); return; }
-  
-  var html = '<!DOCTYPE html><html><head><title>' + esc(stu.name) + ' - Student Profile</title>' + css +
-    '<style>' +
-    'body{background:#fff;padding:20px;font-family:Inter,sans-serif}' +
-    '@page{size:A4;margin:15mm}' +
-    '.card{break-inside:avoid;margin-bottom:16px;page-break-inside:avoid}' +
-    '.stp-head{display:flex;gap:20px;align-items:flex-start}' +
-    '.stp-photo{width:120px;height:120px;border-radius:8px;object-fit:cover;border:2px solid var(--line)}' +
-    '.list-row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee}' +
-    '.chip{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}' +
-    '.tablewrap table{width:100%;border-collapse:collapse;font-size:12px}' +
-    '.tablewrap th,.tablewrap td{padding:6px 8px;border:1px solid #ddd;text-align:left}' +
-    '.tablewrap th{background:#f5f5f5;font-weight:600}' +
-    '.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:12px 0}' +
-    '.stat{padding:12px;border:1px solid #ddd;border-radius:6px}' +
-    '.stat b{display:block;font-size:20px;margin-bottom:4px}' +
-    '.stat span{font-size:11px;color:#666}' +
-    'h2,h3{margin:12px 0 8px;color:#1a1a1a}' +
-    '.muted{color:#666;font-size:12px}' +
-    '</style></head><body>';
-  
-  html += '<h1 style="margin-bottom:4px">' + esc(stu.name) + '</h1>';
-  html += '<p class="muted" style="margin-bottom:20px">Student Profile · Printed ' + new Date().toLocaleDateString() + '</p>';
-  
   var cards = qa('.card', holder);
-  cards.forEach(function(card) {
+  if (!cards.length) { alert('Nothing to print.'); return; }
+
+  var html = '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+    '<title>' + esc(stu.name) + ' - Student Profile (' + esc(sessLbl) + ')</title>' +
+    '<link rel="stylesheet" href="' + base + 'style.css">' +
+    '<link rel="stylesheet" href="' + base + 'css/studentprofile.css">' +
+    '<style>' +
+    '@page{size:A4;margin:10mm}' +
+    '*{box-sizing:border-box}' +
+    'body{background:#fff !important;padding:10px;margin:0;color:#111827;font-family:Inter,"Segoe UI",Arial,sans-serif;font-size:11.5px;line-height:1.4}' +
+    '.pf-hdr{display:flex;align-items:center;gap:12px;border-bottom:2.5px solid #0e6f4a;padding-bottom:8px;margin-bottom:12px}' +
+    '.pf-logo{width:46px;height:46px;border-radius:50%;object-fit:cover;border:1px solid #cbd5e1;flex:0 0 auto}' +
+    '.pf-hdr-txt{flex:1;min-width:0}' +
+    '.pf-hdr-txt h1{margin:0;font-size:17px;color:#0b5539;letter-spacing:.01em}' +
+    '.pf-hdr-txt p{margin:2px 0 0;font-size:11px;color:#475569}' +
+    '.card{border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px;margin-bottom:10px;box-shadow:none;break-inside:avoid;page-break-inside:avoid;background:#fff}' +
+    '.card>h2,.card>h3{margin:0 0 8px;font-size:13px;color:#065f46;border-bottom:1px solid #d1fae5;padding-bottom:4px}' +
+    /* Fix overlap: .stp-photo is a flex wrapper, NOT the <img> itself */
+    '.stp-head{display:flex;gap:16px;align-items:flex-start;flex-wrap:nowrap}' +
+    '.stp-photo{display:flex;flex:0 0 auto;width:auto !important;height:auto !important;border:0 !important}' +
+    '.stp-photo-img,.stp-photo-none{width:84px !important;height:84px !important;border-radius:8px !important;object-fit:cover;border:1.5px solid #cbd5e1}' +
+    '.stp-head-rows{flex:1 1 auto;min-width:0}' +
+    '.stp-photo-side,.stp-photo-file,.stp-notes-actions,.stp-slot,.btn,button,input[type=file]{display:none !important}' +
+    '.list-row{display:flex;justify-content:space-between;gap:12px;padding:3px 0;border-bottom:1px solid #e5e7eb;font-size:11.5px}' +
+    '.list-row span{min-width:0;overflow-wrap:anywhere}' +
+    '.stats{display:grid !important;grid-template-columns:repeat(4,1fr) !important;gap:8px !important;margin:8px 0 !important}' +
+    '.stat{padding:7px 8px !important;border:1px solid #cbd5e1 !important;border-radius:6px;text-align:center;background:#f8fafc}' +
+    '.stat b,.stat .n{display:block;font-size:15px !important;line-height:1.2;margin:0}' +
+    '.stat span,.stat .l{font-size:9.5px !important;color:#475569;text-transform:uppercase}' +
+    '.tablewrap{max-height:none !important;overflow:visible !important;border:0 !important;box-shadow:none !important}' +
+    '.tablewrap table,.table{width:100%;border-collapse:collapse;font-size:10.5px;table-layout:auto}' +
+    '.table th,.table td{position:static !important;padding:4px 6px !important;border:1px solid #cbd5e1 !important;text-align:left;vertical-align:top;overflow-wrap:anywhere}' +
+    '.table th{background:#ecfdf5 !important;color:#064e3b;font-weight:700}' +
+    '.table tbody tr:nth-child(even){background:#f8fafc}' +
+    '.chip{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600;border:1px solid #cbd5e1}' +
+    '.stp-notes-area{border:1px solid #cbd5e1;background:#f8fafc;width:100%;min-height:48px;font-size:11px;padding:6px;border-radius:4px}' +
+    '.stp-chart-svg{max-width:100%;height:auto}' +
+    '.pf-sigs{display:flex;justify-content:space-between;margin-top:26px;padding:0 12px;font-size:10.5px;font-weight:600;color:#334155}' +
+    '.pf-sigs div{width:165px;text-align:center;border-top:1px solid #334155;padding-top:4px}' +
+    '@media print{body{padding:0}.card{break-inside:avoid}}' +
+    '</style></head><body>';
+
+  html += '<div class="pf-hdr">' +
+    (logo ? '<img class="pf-logo" src="' + esc(logo) + '" alt="">' : '') +
+    '<div class="pf-hdr-txt">' +
+      '<h1>' + esc(stu.name) + ' — Student Profile</h1>' +
+      '<p>' + esc(sessLbl) + (stu.roll ? ' · Roll ' + esc(stu.roll) : '') + ' · Printed ' + esc(ymd()) + '</p>' +
+    '</div>' +
+  '</div>';
+
+  cards.forEach(function (card) {
     html += card.outerHTML;
   });
-  
+
+  html += '<div class="pf-sigs">' +
+    '<div><span>Class Teacher</span></div>' +
+    '<div><span>Guardian Signature</span></div>' +
+    '<div><span>Principal / Headmaster</span></div>' +
+  '</div>';
   html += '</body></html>';
+
   w.document.write(html);
   w.document.close();
   w.focus();
-  setTimeout(function() { w.print(); }, 400);
+  setTimeout(function () { try { w.print(); } catch (e) {} }, 400);
 }
 
 /* ============ CLASS SESSION RATING (daily performance after each period) ============ */

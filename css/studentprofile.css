@@ -74,3 +74,10 @@
   .stp-photo-side, .stp-photo-file, .stp-notes-actions, .stp-slot { display: none !important; }
   .stp-doing, .stp-notes-card { page-break-inside: avoid; }
 }
+
+/* ---- anti-overlap & cleaner spacing polish ---- */
+.stp-head-rows .list-row { gap: 12px; align-items: baseline; }
+.stp-head-rows .list-row span { min-width: 0; overflow-wrap: anywhere; }
+.stp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stp-tiles .stat { min-width: 0; overflow: hidden; }
+.stp-doing .table td, .stp-doing .table th { overflow-wrap: anywhere; }

@@ -220,7 +220,8 @@ async function renderChapters(holder, params) {
   var html = page('Chapters', 'One chapter list per class — each section gets its own start and end dates',
     (groups.length ? '<button class="btn ghost" data-act="toggle-all-ch">Select all</button> ' +
       '<button class="btn ghost" data-act="print-selected-ch">Print selected</button> ' : '') +
-    (canAdd ? '<button class="btn ghost" data-go="chaptertest">Chapter tests</button> ' +
+    (canAdd ? '<button class="btn ghost" data-act="sync-nine-ten">Sync NINE ↔ TEN</button> ' +
+      '<button class="btn ghost" data-go="chaptertest">Chapter tests</button> ' +
       '<button class="btn" data-act="add">+ Add chapter</button>' : ''));
 
   html += filterBar(
@@ -314,6 +315,15 @@ async function renderChapters(holder, params) {
 
   acadWireScreen(holder, {
     add: function () { acadChapterAddModal(L, { base: clsBaseOfFilter(L.classes, cls), subject_id: subj }); },
+    'sync-nine-ten': async function () {
+      var added = await acadSyncNineTenChapters(L);
+      if (added > 0) {
+        showToast('Synced ' + added + ' missing chapter(s) between Class NINE and TEN.', 'success');
+        render('chapters', params);
+      } else {
+        showToast('Class NINE and TEN chapters are already in sync!', 'success');
+      }
+    },
     'toggle-all-ch': function () {
       var chks = qa('.ch-print-chk', holder);
       var anyUnchecked = chks.some(function (c) { return !c.checked; });
@@ -461,6 +471,73 @@ function acadSubjectNames(L, base) {
   return out;
 }
 
+/* ---- NINE ↔ TEN Shared SSC Syllabus Sync ---- */
+function acadIsNine(name) { return /^(nine|9|class\s*9|ix)\b/i.test(String(name || '').trim()); }
+function acadIsTen(name)  { return /^(ten|10|class\s*10|x)\b/i.test(String(name || '').trim()); }
+function acadNormTitle(t) { return String(t || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+function acadPairedBase(base, classes) {
+  var isN = acadIsNine(base), isT = acadIsTen(base);
+  if (!isN && !isT) return [];
+  return classes.filter(function (c) {
+    var b = clsBase(c);
+    return isN ? acadIsTen(b) : acadIsNine(b);
+  });
+}
+
+async function acadSyncNineTenChapters(L) {
+  var nineCls = L.classes.filter(function (c) { return acadIsNine(clsBase(c)); });
+  var tenCls  = L.classes.filter(function (c) { return acadIsTen(clsBase(c)); });
+  if (!nineCls.length || !tenCls.length) {
+    showToast('Both Class NINE and Class TEN must exist first.', 'warning');
+    return 0;
+  }
+  var allCh = await allCached('chapters');
+  var existing = {};
+  allCh.forEach(function (ch) {
+    existing[ch.class_id + '|' + ch.subject_id + '|' + acadNormTitle(ch.title)] = true;
+  });
+
+  var toInsert = [];
+  function syncDir(srcClasses, dstClasses) {
+    var srcIds = {};
+    srcClasses.forEach(function (c) { srcIds[c.id] = true; });
+    allCh.forEach(function (ch) {
+      if (!srcIds[ch.class_id]) return;
+      var srcSub = L.subjectById[ch.subject_id];
+      if (!srcSub) return;
+      var subNorm = String(srcSub.name || '').trim().toLowerCase();
+      var tNorm = acadNormTitle(ch.title);
+      if (!tNorm) return;
+      dstClasses.forEach(function (dc) {
+        var dstSub = L.subjects.find(function (s) {
+          return s.class_id === dc.id && String(s.name || '').trim().toLowerCase() === subNorm;
+        });
+        if (!dstSub) return;
+        var key = dc.id + '|' + dstSub.id + '|' + tNorm;
+        if (existing[key]) return;
+        existing[key] = true;
+        toInsert.push({
+          class_id: dc.id,
+          subject_id: dstSub.id,
+          title: ch.title,
+          order_no: Number(ch.order_no) || 0,
+          start_date: '',
+          end_date: '',
+          status: 'planned'
+        });
+      });
+    });
+  }
+
+  syncDir(nineCls, tenCls);
+  syncDir(tenCls, nineCls);
+  if (toInsert.length) {
+    if (typeof insertMany === 'function') await insertMany('chapters', toInsert);
+    else for (var i = 0; i < toInsert.length; i++) await insertRow('chapters', toInsert[i]);
+  }
+  return toInsert.length;
+}
+
 /* Add chapters to a class: a row per section, each with its own start date.
    Several titles can be typed at once, and the dates are optional — a chapter
    exists (and shows in every dropdown) the moment it is saved. */
@@ -474,6 +551,7 @@ function acadChapterAddModal(L, preset) {
   var fields = [
     { name: 'order_no', label: 'First order number in the book', type: 'number', number: true, default: 0 }
   ];
+  var isPairBase = acadIsNine(base) || acadIsTen(base);
   var body =
     '<div class="field"><label>Class</label><select id="chBase">' +
     optionsHtml(groups.map(function (g) { return { value: g.base, label: g.base }; }), base) + '</select></div>' +
@@ -482,6 +560,11 @@ function acadChapterAddModal(L, preset) {
     '<div class="field"><label>Chapter title(s) * — one per line, or separated by commas</label>' +
     '<textarea id="chTitles" name="title" rows="4" placeholder="Chapter 1: Pattern&#10;Chapter 2: Rational Numbers"></textarea></div>' +
     acadFormHtml(fields, preset) +
+    '<div id="chPairWrap" style="' + (isPairBase ? '' : 'display:none') + ';margin:8px 0">' +
+      '<label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#065f46">' +
+        '<input type="checkbox" id="chSyncPair" checked> Auto-sync to paired SSC class (NINE ↔ TEN)' +
+      '</label>' +
+    '</div>' +
     '<div class="field"><label>Start date in each section (optional)</label><div id="chSecs">' +
     acadSecDateRows(L, base, subName) + '</div></div>' +
     '<p class="muted" style="font-size:12.5px">Every chapter is added to every section of this class that teaches the subject, so you type each title once. Dates can be filled in later from the Dates button.</p>';
@@ -493,23 +576,58 @@ function acadChapterAddModal(L, preset) {
     var picks = qa('[data-cls]', b).filter(function (i) { return i.getAttribute('data-cls'); });
     if (!picks.length) throw new Error('That class has no ' + q('#chSubjName', b).value + ' subject yet. Add the subject first under Academics → Subjects.');
     var first = Number(v.order_no) || 0;
+    var curBase = q('#chBase', b).value;
+    var curSubName = q('#chSubjName', b).value;
+    var syncPair = q('#chSyncPair', b) && q('#chSyncPair', b).checked && (acadIsNine(curBase) || acadIsTen(curBase));
+    var pairedClasses = syncPair ? acadPairedBase(curBase, L.classes) : [];
+    var existingCh = syncPair ? await allCached('chapters') : [];
+    var existingMap = {};
+    existingCh.forEach(function (ch) {
+      existingMap[ch.class_id + '|' + ch.subject_id + '|' + acadNormTitle(ch.title)] = true;
+    });
+    var pairedAdded = 0;
+
     for (var t = 0; t < titles.length; t++) {
+      var ord = titles.length > 1 && first ? first + t : first;
       for (var i = 0; i < picks.length; i++) {
         await insertRow('chapters', {
           class_id: picks[i].getAttribute('data-cls'),
           subject_id: acadNull(picks[i].getAttribute('data-sub')),
-          title: titles[t], order_no: titles.length > 1 && first ? first + t : first,
+          title: titles[t], order_no: ord,
           start_date: picks[i].value || '', end_date: '', status: 'planned'
         });
       }
+      if (pairedClasses.length) {
+        var subNorm = String(curSubName || '').trim().toLowerCase();
+        var tNorm = acadNormTitle(titles[t]);
+        for (var p = 0; p < pairedClasses.length; p++) {
+          var pc = pairedClasses[p];
+          var pSub = L.subjects.find(function (s) {
+            return s.class_id === pc.id && String(s.name || '').trim().toLowerCase() === subNorm;
+          });
+          if (!pSub) continue;
+          var pKey = pc.id + '|' + pSub.id + '|' + tNorm;
+          if (existingMap[pKey]) continue;
+          existingMap[pKey] = true;
+          await insertRow('chapters', {
+            class_id: pc.id, subject_id: pSub.id,
+            title: titles[t], order_no: ord,
+            start_date: '', end_date: '', status: 'planned'
+          });
+          pairedAdded++;
+        }
+      }
     }
     showToast('Added ' + titles.length + ' chapter' + (titles.length > 1 ? 's' : '') +
-      ' to ' + picks.length + ' section(s).', 'success');
+      ' to ' + picks.length + ' section(s)' +
+      (pairedAdded ? ' (+ ' + pairedAdded + ' auto-synced to ' + (acadIsNine(curBase) ? 'TEN' : 'NINE') + ')' : '') + '.', 'success');
   }, 'Save');
 
   function refresh() {
     var bn = q('#chBase', bg).value, sn = q('#chSubjName', bg).value;
     q('#chSecs', bg).innerHTML = acadSecDateRows(L, bn, sn);
+    var pw = q('#chPairWrap', bg);
+    if (pw) pw.style.display = (acadIsNine(bn) || acadIsTen(bn)) ? '' : 'none';
   }
   q('#chBase', bg).onchange = function () {
     var names2 = acadSubjectNames(L, this.value);

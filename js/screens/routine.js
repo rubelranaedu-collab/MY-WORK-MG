@@ -1168,7 +1168,7 @@ function RtOpenVersionsModal(L, liveRows, onDone) {
 
 function RtSetupKey() { return 'ss_routine_setup_' + RtCurSession(); }
 
-function RtDefaultTimes(periods, startTime, periodMin, breakAfter, breakMin) {
+function RtDefaultTimes(periods, startTime, periodMin, breakAfter, breakMin, break2After, break2Min) {
   var parts = String(startTime || '08:00').split(':');
   var cur = (parseInt(parts[0], 10) || 8) * 60 + (parseInt(parts[1], 10) || 0);
   var out = {};
@@ -1176,8 +1176,12 @@ function RtDefaultTimes(periods, startTime, periodMin, breakAfter, breakMin) {
     out[p] = { start: RtFmt(cur), end: RtFmt(cur + periodMin) };
     cur += periodMin;
     if (breakAfter > 0 && p === breakAfter && breakMin > 0) {
-      out.break = { start: RtFmt(cur), end: RtFmt(cur + breakMin), after: breakAfter, minutes: breakMin };
+      out.break1 = { start: RtFmt(cur), end: RtFmt(cur + breakMin), after: breakAfter, minutes: breakMin };
       cur += breakMin;
+    }
+    if (break2After > 0 && p === break2After && break2Min > 0) {
+      out.break2 = { start: RtFmt(cur), end: RtFmt(cur + break2Min), after: break2After, minutes: break2Min };
+      cur += break2Min;
     }
   }
   return out;
@@ -1186,17 +1190,22 @@ function RtDefaultTimes(periods, startTime, periodMin, breakAfter, breakMin) {
 function RtLoadSetup() {
   try {
     var s = JSON.parse(localStorage.getItem(RtSetupKey()) || 'null');
-    if (s && s.periods) return s;
+    if (s && s.periods) {
+      if (s.break2After === undefined) s.break2After = 0;
+      if (s.break2Min === undefined) s.break2Min = 0;
+      return s;
+    }
   } catch (e) {}
-  var def = {
-    periods: 7,
+  return {
+    periods: 8,
     startTime: '08:00',
     periodMin: 40,
-    breakAfter: 4,
-    breakMin: 30,
-    times: RtDefaultTimes(7, '08:00', 40, 4, 30)
+    breakAfter: 3,
+    breakMin: 20,
+    break2After: 6,
+    break2Min: 15,
+    times: RtDefaultTimes(8, '08:00', 40, 3, 20, 6, 15)
   };
-  return def;
 }
 
 function RtSaveSetup(obj) {
@@ -1208,9 +1217,9 @@ function RtSaveSetup(obj) {
 
 function RtOpenSetupModal(L, allRows, onDone) {
   var st = RtLoadSetup();
-  var times = Object.assign({}, st.times || RtDefaultTimes(st.periods, st.startTime, st.periodMin, st.breakAfter, st.breakMin));
+  var times = Object.assign({}, st.times || RtDefaultTimes(st.periods, st.startTime, st.periodMin, st.breakAfter, st.breakMin, st.break2After, st.break2Min));
 
-  function buildTimeTable(count, brAfter, brMin) {
+  function buildTimeTable(count, b1After, b1Min, b2After, b2Min) {
     var rowsHtml = '';
     for (var p = 1; p <= count; p++) {
       var t = times[p] || { start: '', end: '' };
@@ -1219,38 +1228,50 @@ function RtOpenSetupModal(L, allRows, onDone) {
         '<td><input type="time" class="rs-st" value="' + esc(t.start || '') + '"></td>' +
         '<td><input type="time" class="rs-en" value="' + esc(t.end || '') + '"></td>' +
       '</tr>';
-      if (brAfter > 0 && p === brAfter && brMin > 0) {
-        var bt = times.break || {};
+      if (b1After > 0 && p === b1After && b1Min > 0) {
+        var bt1 = times.break1 || times.break || {};
         rowsHtml += '<tr style="background:#fef3c7;font-weight:600">' +
-          '<td colspan="3">☕ Break after Period ' + p + ' (' + brMin + ' min' +
-          (bt.start && bt.end ? ': ' + esc(bt.start) + ' – ' + esc(bt.end) : '') + ')</td></tr>';
+          '<td colspan="3">☕ Break 1 after Period ' + p + ' (' + b1Min + ' min' +
+          (bt1.start && bt1.end ? ': ' + esc(bt1.start) + ' – ' + esc(bt1.end) : '') + ')</td></tr>';
+      }
+      if (b2After > 0 && p === b2After && b2Min > 0) {
+        var bt2 = times.break2 || {};
+        rowsHtml += '<tr style="background:#dbeafe;font-weight:600">' +
+          '<td colspan="3">☕ Break 2 after Period ' + p + ' (' + b2Min + ' min' +
+          (bt2.start && bt2.end ? ': ' + esc(bt2.start) + ' – ' + esc(bt2.end) : '') + ')</td></tr>';
       }
     }
     return rowsHtml;
   }
 
-  var body = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:10px">' +
+  var body = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:10px">' +
     '<div class="field" style="margin:0"><label>Total periods</label><input id="rs-periods" type="number" min="1" max="12" value="' + esc(st.periods) + '"></div>' +
-    '<div class="field" style="margin:0"><label>First start</label><input id="rs-start" type="time" value="' + esc(st.startTime) + '"></div>' +
+    '<div class="field" style="margin:0"><label>1st period start</label><input id="rs-start" type="time" value="' + esc(st.startTime) + '"></div>' +
     '<div class="field" style="margin:0"><label>Period (min)</label><input id="rs-pmin" type="number" min="15" max="120" value="' + esc(st.periodMin) + '"></div>' +
-    '<div class="field" style="margin:0"><label>Break after P#</label><input id="rs-bafter" type="number" min="0" max="12" value="' + esc(st.breakAfter) + '"></div>' +
-    '<div class="field" style="margin:0"><label>Break (min)</label><input id="rs-bmin" type="number" min="0" max="120" value="' + esc(st.breakMin) + '"></div>' +
   '</div>' +
-  '<div class="chip-row" style="margin-bottom:8px"><button type="button" class="btn small ghost" id="rs-recalc">Auto-calculate times</button></div>' +
+  '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:10px">' +
+    '<div class="field" style="margin:0"><label>Break 1 after P#</label><input id="rs-bafter" type="number" min="0" max="12" value="' + esc(st.breakAfter) + '"></div>' +
+    '<div class="field" style="margin:0"><label>Break 1 (min)</label><input id="rs-bmin" type="number" min="0" max="120" value="' + esc(st.breakMin) + '"></div>' +
+    '<div class="field" style="margin:0"><label>Break 2 after P#</label><input id="rs-b2after" type="number" min="0" max="12" value="' + esc(st.break2After || 0) + '"></div>' +
+    '<div class="field" style="margin:0"><label>Break 2 (min)</label><input id="rs-b2min" type="number" min="0" max="120" value="' + esc(st.break2Min || 0) + '"></div>' +
+  '</div>' +
+  '<div class="chip-row" style="margin-bottom:8px"><button type="button" class="btn small" id="rs-recalc">Auto-calculate times</button></div>' +
   '<div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px">' +
     '<table class="table" style="margin:0;font-size:13px"><thead><tr><th>Period</th><th>Start</th><th>End</th></tr></thead>' +
-    '<tbody id="rs-tbody">' + buildTimeTable(st.periods, st.breakAfter, st.breakMin) + '</tbody></table>' +
+    '<tbody id="rs-tbody">' + buildTimeTable(st.periods, st.breakAfter, st.breakMin, st.break2After || 0, st.break2Min || 0) + '</tbody></table>' +
   '</div>' +
   '<label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:13px">' +
     '<input type="checkbox" id="rs-apply-all"> Also update start/end times on existing routine rows' +
   '</label>';
 
   var bg = modal('Routine setup (Session ' + RtCurSession() + ')', body, async function (m) {
-    var periods = Math.max(1, Math.min(12, Number(q('#rs-periods', m).value) || 7));
+    var periods = Math.max(1, Math.min(12, Number(q('#rs-periods', m).value) || 8));
     var startTime = q('#rs-start', m).value || '08:00';
     var periodMin = Number(q('#rs-pmin', m).value) || 40;
     var breakAfter = Number(q('#rs-bafter', m).value) || 0;
     var breakMin = Number(q('#rs-bmin', m).value) || 0;
+    var break2After = Number(q('#rs-b2after', m).value) || 0;
+    var break2Min = Number(q('#rs-b2min', m).value) || 0;
     var newTimes = {};
     qa('#rs-tbody tr[data-p]', m).forEach(function (tr) {
       var p = Number(tr.dataset.p);
@@ -1262,9 +1283,19 @@ function RtOpenSetupModal(L, allRows, onDone) {
     if (breakAfter > 0 && breakMin > 0 && newTimes[breakAfter] && newTimes[breakAfter].end) {
       var bp = newTimes[breakAfter].end.split(':');
       var bm = (parseInt(bp[0], 10) || 0) * 60 + (parseInt(bp[1], 10) || 0);
-      newTimes.break = { start: RtFmt(bm), end: RtFmt(bm + breakMin), after: breakAfter, minutes: breakMin };
+      newTimes.break1 = { start: RtFmt(bm), end: RtFmt(bm + breakMin), after: breakAfter, minutes: breakMin };
     }
-    var obj = { periods: periods, startTime: startTime, periodMin: periodMin, breakAfter: breakAfter, breakMin: breakMin, times: newTimes };
+    if (break2After > 0 && break2Min > 0 && newTimes[break2After] && newTimes[break2After].end) {
+      var bp2 = newTimes[break2After].end.split(':');
+      var bm2 = (parseInt(bp2[0], 10) || 0) * 60 + (parseInt(bp2[1], 10) || 0);
+      newTimes.break2 = { start: RtFmt(bm2), end: RtFmt(bm2 + break2Min), after: break2After, minutes: break2Min };
+    }
+    var obj = {
+      periods: periods, startTime: startTime, periodMin: periodMin,
+      breakAfter: breakAfter, breakMin: breakMin,
+      break2After: break2After, break2Min: break2Min,
+      times: newTimes
+    };
     RtSaveSetup(obj);
 
     if (q('#rs-apply-all', m).checked && allRows && allRows.length) {
@@ -1282,13 +1313,15 @@ function RtOpenSetupModal(L, allRows, onDone) {
 
   var recalc = q('#rs-recalc', bg);
   if (recalc) recalc.onclick = function () {
-    var periods = Math.max(1, Math.min(12, Number(q('#rs-periods', bg).value) || 7));
+    var periods = Math.max(1, Math.min(12, Number(q('#rs-periods', bg).value) || 8));
     var startTime = q('#rs-start', bg).value || '08:00';
     var periodMin = Number(q('#rs-pmin', bg).value) || 40;
     var breakAfter = Number(q('#rs-bafter', bg).value) || 0;
     var breakMin = Number(q('#rs-bmin', bg).value) || 0;
-    times = RtDefaultTimes(periods, startTime, periodMin, breakAfter, breakMin);
-    q('#rs-tbody', bg).innerHTML = buildTimeTable(periods, breakAfter, breakMin);
+    var break2After = Number(q('#rs-b2after', bg).value) || 0;
+    var break2Min = Number(q('#rs-b2min', bg).value) || 0;
+    times = RtDefaultTimes(periods, startTime, periodMin, breakAfter, breakMin, break2After, break2Min);
+    q('#rs-tbody', bg).innerHTML = buildTimeTable(periods, breakAfter, breakMin, break2After, break2Min);
   };
 }
 
@@ -1296,6 +1329,8 @@ function RtInlineEditGridHtml(rowsForCls, L, cls, N, setup) {
   var times = (setup && setup.times) || {};
   var brAfter = Number((setup && setup.breakAfter) || 0);
   var brMin = Number((setup && setup.breakMin) || 0);
+  var br2After = Number((setup && setup.break2After) || 0);
+  var br2Min = Number((setup && setup.break2Min) || 0);
   var subOpts = RtSubjectOptions(L, cls);
   var tchrOpts = RtTeacherOptions(L);
 
@@ -1309,7 +1344,10 @@ function RtInlineEditGridHtml(rowsForCls, L, cls, N, setup) {
       (t.start && t.end ? '<div class="muted" style="font-size:10px;font-weight:400">' + esc(t.start) + '–' + esc(t.end) + '</div>' : '') +
       '</th>';
     if (brAfter > 0 && p === brAfter && brMin > 0) {
-      head += '<th style="background:#fef3c7;color:#92400e;min-width:52px;text-align:center">Break<div style="font-size:9.5px;font-weight:400">' + brMin + 'm</div></th>';
+      head += '<th style="background:#fef3c7;color:#92400e;min-width:52px;text-align:center">Break 1<div style="font-size:9.5px;font-weight:400">' + brMin + 'm</div></th>';
+    }
+    if (br2After > 0 && p === br2After && br2Min > 0) {
+      head += '<th style="background:#dbeafe;color:#1e40af;min-width:52px;text-align:center">Break 2<div style="font-size:9.5px;font-weight:400">' + br2Min + 'm</div></th>';
     }
   }
   head += '</tr>';
@@ -1337,7 +1375,10 @@ function RtInlineEditGridHtml(rowsForCls, L, cls, N, setup) {
         '</select>' +
       '</td>';
       if (brAfter > 0 && p === brAfter && brMin > 0) {
-        tr += '<td style="background:#fffbeb;color:#b45309;text-align:center;font-size:10px;font-weight:700">☕</td>';
+        tr += '<td style="background:#fffbeb;color:#b45309;text-align:center;font-size:10px;font-weight:700">☕1</td>';
+      }
+      if (br2After > 0 && p === br2After && br2Min > 0) {
+        tr += '<td style="background:#eff6ff;color:#1d4ed8;text-align:center;font-size:10px;font-weight:700">☕2</td>';
       }
     }
     tr += '</tr>';
