@@ -1426,16 +1426,23 @@ async function renderCwhwScreen(holder, params) {
   if (entry) { await renderCwhwEntryView(holder, L, entries, entry); return; }
 
   /* ---- list view ---- */
+  var curMonth = params.month !== undefined ? params.month : ymd().slice(0, 7);
+  var visibleEntries = entries.filter(function (e) {
+    return !curMonth || String(e.given_date || '').slice(0, 7) === curMonth;
+  });
   var clsLabel = filterCls && L.classById[filterCls] ? clsName(L.classById[filterCls]) : '';
   var html = page('CW / HW', clsLabel ? 'Classwork and homework for ' + clsLabel
     : (getScope() === 'mine' ? 'Classwork and homework for my classes' : 'Classwork and homework for every class'),
+    '<button class="btn ghost" data-act="sync-lp-cwhw">Sync from Lesson Plan</button> ' +
     '<button class="btn" data-act="new-cwhw">+ New CW/HW</button>');
 
   html += filterBar(
     scopeToggleHtml() +
-    clsSectionFilterHtml(scopeClasses(L.classes), filterCls, { single: true }));
+    clsSectionFilterHtml(scopeClasses(L.classes), filterCls, { single: true }) +
+    '<label>Month</label><input type="month" id="cwhw-month" value="' + esc(curMonth) + '">' +
+    (curMonth ? '<button type="button" class="btn small ghost" data-act="cwhw-all-m">All months</button>' : ''));
 
-  html += card('Recent entries', tableHtml([
+  html += card('Recent entries' + (curMonth ? ' (' + esc(curMonth) + ')' : ' (All months)'), tableHtml([
     { label: 'Type', render: function (e) { return chip((e.type || 'cw').toUpperCase(), e.type === 'hw' ? 'blue' : 'gray'); } },
     { label: 'Class', render: function (e) { return esc(clsName(L.classById[e.class_id]) || '—'); } },
     { label: 'Subject', render: function (e) { return esc((L.subjectById[e.subject_id] || {}).name || '—'); } },
@@ -1451,14 +1458,60 @@ async function renderCwhwScreen(holder, params) {
         return '<button class="btn small ghost" data-open-cwhw="' + esc(e.id) + '">Open</button>' +
           '<button class="btn small ghost" data-del-cwhw="' + esc(e.id) + '">Delete</button>';
       } }
-  ], entries, { empty: 'No CW/HW yet. Give some with the button above.' }));
+  ], visibleEntries, { empty: 'No CW/HW for ' + (curMonth || 'this selection') + '. Click “Sync from Lesson Plan” or “+ New CW/HW”.' }));
 
   holder.innerHTML = html;
   wireScopeToggle(holder);
 
   q('[data-act="new-cwhw"]', holder).onclick = function () { openCwhwForm(L); };
+  var syncLpBtn = q('[data-act="sync-lp-cwhw"]', holder);
+  if (syncLpBtn) syncLpBtn.onclick = async function () {
+    var plans = (await allCached('lesson_plans')).filter(function (p) {
+      return (!filterCls || p.class_id === filterCls) &&
+        (!curMonth || String(p.date || '').slice(0, 7) === curMonth) &&
+        (p.cw || p.hw);
+    });
+    if (!plans.length) {
+      showToast('No Lesson Plan CW/HW found for ' + (clsLabel || 'this class') + (curMonth ? ' in ' + curMonth : '') + '.', 'warning');
+      return;
+    }
+    var exist = {};
+    entries.forEach(function (e) {
+      exist[e.class_id + '|' + (e.subject_id || '') + '|' + (e.type || '') + '|' + (e.given_date || '') + '|' + String(e.title || '').trim().toLowerCase()] = true;
+    });
+    var added = 0;
+    for (var i = 0; i < plans.length; i++) {
+      var p = plans[i];
+      var items = [];
+      if (p.cw && p.cw.trim()) items.push({ type: 'cw', title: p.cw.trim() });
+      if (p.hw && p.hw.trim()) items.push({ type: 'hw', title: p.hw.trim() });
+      for (var j = 0; j < items.length; j++) {
+        var it = items[j];
+        var k = p.class_id + '|' + (p.subject_id || '') + '|' + it.type + '|' + (p.date || '') + '|' + it.title.toLowerCase();
+        if (exist[k]) continue;
+        exist[k] = true;
+        await insertRow('cwhw', {
+          class_id: p.class_id,
+          subject_id: p.subject_id || null,
+          type: it.type,
+          title: it.title,
+          given_date: p.date || ymd(),
+          submit_date: p.date || ymd(),
+          total_marks: 4
+        });
+        added++;
+      }
+    }
+    showToast(added ? 'Synced ' + added + ' CW/HW entry(s) from Lesson Plans!' : 'All Lesson Plan CW/HW entries are already synced.');
+    go('cwhw', { cls: filterCls, month: curMonth });
+  };
 
-  wireClsSectionFilter(holder, function (v) { go('cwhw', { cls: v }); });
+  var mInp = q('#cwhw-month', holder);
+  if (mInp) mInp.onchange = function () { go('cwhw', { cls: filterCls, month: this.value }); };
+  var allMBtn = q('[data-act="cwhw-all-m"]', holder);
+  if (allMBtn) allMBtn.onclick = function () { go('cwhw', { cls: filterCls, month: '' }); };
+
+  wireClsSectionFilter(holder, function (v) { go('cwhw', { cls: v, month: curMonth }); });
 
   // main.js only maps data-exam/stu/cls shortcuts, so open with a bound handler
   qa('[data-open-cwhw]', holder).forEach(function (btn) {
@@ -1851,7 +1904,7 @@ async function renderDailySubmissionScreen(holder, params) {
     var lpMatches = [];
     try {
       lpMatches = (await allCached('lesson_plans')).filter(function (p) {
-        return p.date === filterDate && p.class_id === filterCls &&
+        return String(p.date || '').slice(0, 10) === filterDate && p.class_id === filterCls &&
           (!filterSubj || !p.subject_id || String(p.subject_id) === String(filterSubj));
       });
     } catch (e) { lpMatches = []; }
@@ -2010,7 +2063,8 @@ async function renderDailySubmissionScreen(holder, params) {
       go('dailysubmission', { date: filterDate, cls: v, subj: '' });
     });
 
-    q('[data-act="save-daily"]', holder).onclick = async function () {
+    var saveDailyBtn = q('[data-act="save-daily"]', holder);
+    if (saveDailyBtn) saveDailyBtn.onclick = async function () {
       var btn = this;
       var errBox = q('#ds-err', holder);
       function sayErr(msg) { if (errBox) errBox.innerHTML = msg ? '<div class="errorbox">' + msg + '</div>' : ''; }
@@ -2088,7 +2142,8 @@ async function renderDailySubmissionScreen(holder, params) {
       }
     };
 
-    q('[data-act="whatsapp-daily"]', holder).onclick = function () {
+    var waDailyBtn = q('[data-act="whatsapp-daily"]', holder);
+    if (waDailyBtn) waDailyBtn.onclick = function () {
       var missing = [];
       roster.forEach(function (s) {
         var hw = q('[name="hw_' + s.id + '"]', holder);

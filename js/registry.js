@@ -26,6 +26,7 @@ var HTML_FILES = {
   'subjects': 'academics.html',
   'chapters': 'academics.html',
   'syllabus': 'academics.html',
+  'calendar': 'academics.html',
   'chaptertest': 'academics.html',
   'chapterhub': 'academics.html',
   'chapterperf': 'academics.html',
@@ -73,6 +74,8 @@ var NAV_GROUPS = [
     ['dashboard', 'Dashboard'], ['myclasses', 'My Classes'], ['tasks', 'Daily tasks'], ['notices', 'Notice board'] ] },
   { label: 'School & Tasks', items: [
     ['students', 'Roster'], ['profile', 'Student profile'], ['attendance', 'Attendance'], ['dailysubmission', 'Daily CW/HW'], ['cwhwreport', 'CW/HW Report'], ['studentcwhwreport', 'Student CW/HW'], ['whatsappparent', 'WhatsApp Parent'], ['cwhw', 'CW / HW assignments'], ['classsession', 'Rate class'] ] },
+  { label: 'Lesson Plan', items: [
+    ['lessonplans', 'Lesson plans'], ['syllabus', 'Syllabus'], ['chapters', 'Chapters'], ['calendar', 'Academic Calendar'], ['mymaterials', 'My materials'] ] },
   { label: 'Academics', items: [
     ['classes', 'Classes & sections'], ['subjects', 'Subjects'], ['chapters', 'Chapters'], ['syllabus', 'Syllabus'],
     ['chaptertest', 'Chapter test'],

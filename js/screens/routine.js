@@ -37,11 +37,20 @@ function RtTeacherOptions(L) {
     return { value: t.id, label: t.name + (t.subject ? ' · ' + t.subject : '') };
   }));
 }
-/* subjects of this class, plus any general subject with no class_id */
+/* subjects of this class, plus any general subject with no class_id (deduplicated by name) */
 function RtSubjectOptions(L, cls) {
-  var list = (L.subjects || []).filter(function (s) { return s.class_id === cls || !s.class_id; })
-    .sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
-  return [{ value: '', label: '— No subject —' }].concat(list.map(function (s) {
+  var clsSubs = (L.subjects || []).filter(function (s) { return s.class_id === cls; });
+  var genSubs = (L.subjects || []).filter(function (s) { return !s.class_id; });
+  var seen = {};
+  var merged = [];
+  clsSubs.concat(genSubs).forEach(function (s) {
+    var k = String(s.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!k || seen[k]) return;
+    seen[k] = true;
+    merged.push(s);
+  });
+  merged.sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+  return [{ value: '', label: '— No subject —' }].concat(merged.map(function (s) {
     return { value: s.id, label: s.name + (s.short_code ? ' [' + s.short_code + ']' : '') + (s.class_id ? '' : ' · general') };
   }));
 }
@@ -189,6 +198,8 @@ async function renderMyRoutine(holder, params) {
   var today = ymd(), todayDay = dayName(today), cur = hhmm();
 
   var html = page('My Routine', (me ? me.name + ' · ' : '') + todayDay + ' · ' + today,
+    '<button class="btn ghost" data-my-add>+ Add my period</button>' +
+    '<button class="btn ghost" data-my-import>Import JSON</button>' +
     '<button class="btn ghost" data-pr>Print</button>' +
     '<button class="btn ghost" data-png>Save PNG</button>' +
     '<button class="btn ghost" data-wa>WhatsApp</button>' +
@@ -198,6 +209,8 @@ async function renderMyRoutine(holder, params) {
   var wireCommon = function (clsForEdit) {
     var sb = q('[data-school]', holder); if (sb) sb.onclick = function () { go('schoolroutine', {}); };
     var eb = q('[data-edit]', holder); if (eb) eb.onclick = function () { go('routineedit', clsForEdit ? { cls: clsForEdit } : {}); };
+    var ab = q('[data-my-add]', holder); if (ab && me) ab.onclick = function () { RtOpenMyPeriodModal(L, me, function () { go('routine', {}); }); };
+    var ib = q('[data-my-import]', holder); if (ib && me) ib.onclick = function () { RtOpenMyJsonImportModal(L, me, function () { go('routine', {}); }); };
   };
 
   if (!me) {
@@ -378,7 +391,7 @@ async function renderRoutine(holder, params) {
     return { value: o.value, label: o.label + (mineIds.indexOf(o.value) >= 0 ? ' · mine' : '') };
   });
   html += filterBar(
-    '<label>Class</label><select id="RtCls">' + RtOptionsHtml(clsOpts, cls) + '</select>'
+    clsSectionFilterHtml(classes, cls, { single: true })
   );
 
   var grid = RtGridHtml(rowsForCls, L, N, { today: dayName(ymd()), now: RtNowCell(rowsForCls) });
@@ -391,8 +404,7 @@ async function renderRoutine(holder, params) {
   holder.innerHTML = html;
 
   /* ---- wiring (bound to this fresh holder, never to #screen) ---- */
-  var sel = q('#RtCls', holder);
-  if (sel) sel.onchange = function () { go('schoolroutine', { cls: sel.value }); };
+  wireClsSectionFilter(holder, function (v) { go('schoolroutine', { cls: v }); });
 
   var myBtn = q('[data-myroutine]', holder);
   if (myBtn) myBtn.onclick = function () { go('routine', {}); };
@@ -481,7 +493,9 @@ async function renderRoutineEdit(holder, params) {
   var sel = (day && period) ? { day: day, period: period } : null;
   var row = sel ? (rowsForCls.filter(function (r) { return r.day === sel.day && RtNum(r.period) === sel.period; })[0] || null) : null;
 
-  html += filterBar('<label>Class</label><select id="RtCls">' + RtOptionsHtml(RtClassOptions(L), cls) + '</select>');
+  html += filterBar(
+    clsSectionFilterHtml(classes, cls, { single: true })
+  );
 
   var inlineGrid = RtInlineEditGridHtml(rowsForCls, L, cls, N, setup);
   html += card('Weekly grid · ' + RtClassLabel(c) + ' — pick Subject & Teacher in each cell (auto-saves)', '<div class="tablewrap">' + inlineGrid + '</div>');
@@ -493,8 +507,7 @@ async function renderRoutineEdit(holder, params) {
   holder.innerHTML = html;
 
   /* ---- wiring ---- */
-  var clsSel = q('#RtCls', holder);
-  if (clsSel) clsSel.onchange = function () { go('routineedit', { cls: clsSel.value }); };
+  wireClsSectionFilter(holder, function (v) { go('routineedit', { cls: v }); });
 
   var viewBtn = q('[data-view]', holder);
   if (viewBtn) viewBtn.onclick = function () { go('routine', { cls: cls }); };
@@ -877,18 +890,36 @@ function RtParseCsv(text) {
 }
 
 function RtResolveImportedRows(objs, L) {
-  var rows = [], skipped = 0;
+  var rows = [], errors = [];
   var sess = RtCurSession();
-  objs.forEach(function (o) {
+  objs.forEach(function (o, idx) {
+    var rowNo = idx + 1;
     var cName = String(o.class || o.class_name || '').trim().toLowerCase();
     var cSec = String(o.section || '').trim().toLowerCase();
     var cls = L.classes.find(function (c) {
-      return String(c.name || '').trim().toLowerCase() === cName &&
+      var rawN = String(c.name || '').trim().toLowerCase();
+      var wordN = String((typeof clsWord === 'function' ? clsWord(c.name) : c.name) || '').trim().toLowerCase();
+      return (rawN === cName || wordN === cName) &&
         (!cSec || String(c.section || '').trim().toLowerCase() === cSec);
     }) || L.classes.find(function (c) {
       return String(clsName(c) || '').trim().toLowerCase() === cName;
     });
-    if (!cls || !o.day || !o.period) { skipped++; return; }
+    if (!cls) {
+      var sameCls = L.classes.filter(function (c) {
+        var rawN = String(c.name || '').trim().toLowerCase();
+        var wordN = String((typeof clsWord === 'function' ? clsWord(c.name) : c.name) || '').trim().toLowerCase();
+        return rawN === cName || wordN === cName;
+      });
+      var hint = sameCls.length
+        ? ' (available sections: ' + sameCls.map(function (c) { return c.section || '(no section)'; }).join(', ') + ')'
+        : ' (class "' + (o.class || '') + '" not found in Classes)';
+      errors.push('Row ' + rowNo + ': Class "' + (o.class || '') + '" Section "' + (o.section || '') + '" not matched' + hint);
+      return;
+    }
+    if (!o.day || !o.period) {
+      errors.push('Row ' + rowNo + ': Missing day or period');
+      return;
+    }
 
     var sName = String(o.subject || o.subject_name || '').trim().toLowerCase();
     var subj = L.subjects.find(function (s) {
@@ -902,18 +933,22 @@ function RtResolveImportedRows(objs, L) {
       return String(t.name || '').trim().toLowerCase() === tName;
     });
 
+    var setupTimes = (RtLoadSetup().times) || {};
+    var pNum = Number(o.period) || 1;
+    var slotT = setupTimes[pNum] || {};
+
     rows.push({
       class_id: cls.id,
       day: String(o.day).trim(),
-      period: Number(o.period) || 1,
+      period: pNum,
       subject_id: subj ? subj.id : null,
       teacher_id: tchr ? tchr.id : null,
-      start_time: String(o.start_time || '').trim(),
-      end_time: String(o.end_time || '').trim(),
+      start_time: String(o.start_time || slotT.start || '').trim(),
+      end_time: String(o.end_time || slotT.end || '').trim(),
       session: sess
     });
   });
-  return { rows: rows, skipped: skipped };
+  return { rows: rows, skipped: errors.length, errors: errors };
 }
 
 async function RtApplyRowsToLive(rows, sess) {
@@ -1245,6 +1280,12 @@ function RtOpenSetupModal(L, allRows, onDone) {
   }
 
   var body = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:10px">' +
+    '<div class="field" style="margin:0"><label>Week starts</label><select id="rs-wstart">' +
+      RtDAYS.map(function (d) { return '<option value="' + esc(d) + '"' + ((st.weekStart || 'Sunday') === d ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') +
+    '</select></div>' +
+    '<div class="field" style="margin:0"><label>Week ends</label><select id="rs-wend">' +
+      RtDAYS.map(function (d) { return '<option value="' + esc(d) + '"' + ((st.weekEnd || 'Thursday') === d ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') +
+    '</select></div>' +
     '<div class="field" style="margin:0"><label>Total periods</label><input id="rs-periods" type="number" min="1" max="12" value="' + esc(st.periods) + '"></div>' +
     '<div class="field" style="margin:0"><label>1st period start</label><input id="rs-start" type="time" value="' + esc(st.startTime) + '"></div>' +
     '<div class="field" style="margin:0"><label>Period (min)</label><input id="rs-pmin" type="number" min="15" max="120" value="' + esc(st.periodMin) + '"></div>' +
@@ -1291,6 +1332,8 @@ function RtOpenSetupModal(L, allRows, onDone) {
       newTimes.break2 = { start: RtFmt(bm2), end: RtFmt(bm2 + break2Min), after: break2After, minutes: break2Min };
     }
     var obj = {
+      weekStart: (q('#rs-wstart', m) || {}).value || 'Sunday',
+      weekEnd: (q('#rs-wend', m) || {}).value || 'Thursday',
       periods: periods, startTime: startTime, periodMin: periodMin,
       breakAfter: breakAfter, breakMin: breakMin,
       break2After: break2After, break2Min: break2Min,
@@ -1464,4 +1507,100 @@ function RtWireInlineGrid(holder, L, cls, allRows, rowsForCls, setup) {
     if (subSel) subSel.onchange = function () { guard(saveCell); };
     if (tchSel) tchSel.onchange = function () { guard(saveCell); };
   });
+}
+
+/* ---- Personal Routine: Add single period & Easy JSON Import ---- */
+function RtOpenMyPeriodModal(L, me, onDone) {
+  var classes = RtSortedClasses(L);
+  if (!classes.length) { showToast('No classes yet.', 'warning'); return; }
+  var setup = RtLoadSetup();
+  var times = (setup && setup.times) || {};
+  var body = '<div class="field"><label>Class &amp; Section</label>' +
+    selectHtml('mp-cls', classes.map(function (c) { return { value: c.id, label: clsName(c) }; }), classes[0].id) + '</div>' +
+    '<div class="field"><label>Subject</label>' +
+    selectHtml('mp-sub', RtSubjectOptions(L, classes[0].id), '') + '</div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      '<div class="field"><label>Day</label>' + selectHtml('mp-day', RtDAYS.map(function (d) { return { value: d, label: d }; }), RtDAYS[0]) + '</div>' +
+      '<div class="field"><label>Period (1–12)</label><input name="mp-per" type="number" min="1" max="12" value="1"></div>' +
+    '</div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      '<div class="field"><label>Start</label><input name="mp-st" type="time" value="' + esc((times[1] || {}).start || '08:00') + '"></div>' +
+      '<div class="field"><label>End</label><input name="mp-en" type="time" value="' + esc((times[1] || {}).end || '08:40') + '"></div>' +
+    '</div>';
+  var bg = modal('Add my period (' + me.name + ')', body, async function (m) {
+    var cid = q('[name="mp-cls"]', m).value;
+    var sid = q('[name="mp-sub"]', m).value || null;
+    var day = q('[name="mp-day"]', m).value;
+    var per = Number(q('[name="mp-per"]', m).value) || 1;
+    var st = q('[name="mp-st"]', m).value;
+    var en = q('[name="mp-en"]', m).value;
+    await insertRow('routine', { class_id: cid, subject_id: sid, teacher_id: me.id, day: day, period: per, start_time: st, end_time: en });
+    showToast('Added ' + day + ' P' + per + ' to your routine.');
+    if (onDone) onDone();
+  }, 'Save period');
+
+  var cSel = q('[name="mp-cls"]', bg);
+  var sSel = q('[name="mp-sub"]', bg);
+  if (cSel && sSel) cSel.onchange = function () {
+    sSel.innerHTML = RtOptionsHtml(RtSubjectOptions(L, this.value), '');
+  };
+  var pInp = q('[name="mp-per"]', bg);
+  if (pInp) pInp.onchange = function () {
+    var t = times[Number(this.value) || 1];
+    if (t) {
+      if (q('[name="mp-st"]', bg)) q('[name="mp-st"]', bg).value = t.start || '';
+      if (q('[name="mp-en"]', bg)) q('[name="mp-en"]', bg).value = t.end || '';
+    }
+  };
+}
+
+function RtOpenMyJsonImportModal(L, me, onDone) {
+  var sample = JSON.stringify([
+    { class: 'EIGHT', section: 'Prime', day: 'Sunday', period: 1, subject: 'Mathematics' },
+    { class: 'NINE', section: 'Science', day: 'Monday', period: 2, subject: 'Higher Mathematics' }
+  ], null, 2);
+  var body = '<p class="muted" style="margin-top:0;font-size:13px">Upload a <b>.json</b> file or paste JSON below to import <b>only your own periods</b> (' + esc(me.name) + ').</p>' +
+    '<div class="chip-row" style="margin-bottom:8px">' +
+      '<button type="button" class="btn small ghost" id="my-smp-json">Download sample JSON</button>' +
+    '</div>' +
+    '<div class="field"><label>Choose JSON file</label><input type="file" id="my-json-file" accept=".json"></div>' +
+    '<div class="field"><label>Or paste JSON array</label><textarea id="my-json-txt" rows="6" placeholder=\'' + esc(sample) + '\'></textarea></div>' +
+    '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px"><input type="checkbox" id="my-json-rep"> Replace my existing periods before importing</label>';
+
+  var bg = modal('Import My Routine (JSON)', body, async function (m) {
+    var raw = q('#my-json-txt', m).value.trim();
+    if (!raw) throw new Error('Upload a JSON file or paste JSON first.');
+    var objs = JSON.parse(raw);
+    if (!Array.isArray(objs) || !objs.length) throw new Error('JSON must be a non-empty array.');
+    objs.forEach(function (o) { o.teacher = me.name; });
+    var res = RtResolveImportedRows(objs, L);
+    if (res.errors && res.errors.length) {
+      throw new Error('Import cancelled — nothing was saved:\n' + res.errors.slice(0, 6).join('\n') +
+        (res.errors.length > 6 ? '\n...and ' + (res.errors.length - 6) + ' more.' : ''));
+    }
+    if (!res.rows.length) throw new Error('Could not match any class/section in your JSON.');
+    if (q('#my-json-rep', m).checked) {
+      await deleteWhere('routine', function (r) { return r.teacher_id === me.id; });
+    }
+    var clean = res.rows.map(function (r) {
+      return {
+        class_id: r.class_id, day: r.day, period: Number(r.period) || 1,
+        subject_id: r.subject_id || null, teacher_id: me.id,
+        start_time: r.start_time || '', end_time: r.end_time || ''
+      };
+    });
+    if (typeof insertMany === 'function') await insertMany('routine', clean);
+    else for (var i = 0; i < clean.length; i++) await insertRow('routine', clean[i]);
+    showToast('Imported ' + clean.length + ' period(s)' + (res.skipped ? ' (' + res.skipped + ' skipped)' : '') + '.');
+    if (onDone) onDone();
+  }, 'Import');
+
+  q('#my-smp-json', bg).onclick = function () { RtDownloadFile('my-routine-sample.json', sample, 'application/json'); };
+  q('#my-json-file', bg).onchange = function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () { q('#my-json-txt', bg).value = String(rd.result || ''); };
+    rd.readAsText(f);
+  };
 }

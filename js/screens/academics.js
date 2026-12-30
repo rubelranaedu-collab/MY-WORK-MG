@@ -99,7 +99,8 @@ async function renderSubjects(holder, params) {
 
   var clsLabel = cls ? clsName(L.classById[cls]) : '';
   var html = page('Subjects', cls ? 'Subjects for ' + clsLabel : 'All subjects across classes',
-    L.classes.length ? '<button class="btn" data-act="add">+ Add subject</button>' : '');
+    '<button class="btn ghost" data-act="dedup">Clean duplicates</button> ' +
+    (L.classes.length ? '<button class="btn" data-act="add">+ Add subject</button>' : ''));
 
   html += filterBar(
     '<label>Class</label>' +
@@ -138,6 +139,36 @@ async function renderSubjects(holder, params) {
 
   acadWireScreen(holder, {
     add: function () { acadSubjectModal('Add subject', fields, L, { class_id: cls }); },
+    dedup: async function () {
+      var byKey = {};
+      var dups = [];
+      L.subjects.forEach(function (s) {
+        var k = (s.class_id || '__general__') + '|' + String(s.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        if (!byKey[k]) byKey[k] = s;
+        else dups.push({ dup: s, keep: byKey[k] });
+      });
+      if (!dups.length) { showToast('No duplicate subjects found!', 'success'); return; }
+      if (!confirm('Found ' + dups.length + ' duplicate subject(s). Merge their chapters, routine, tests, and marks into the main subject and remove duplicates?')) return;
+      var tables = ['chapters', 'lesson_plans', 'routine', 'chapter_tests', 'cwhw', 'daily_cwhw', 'exam_subjects', 'marks'];
+      for (var ti = 0; ti < tables.length; ti++) {
+        var tbl = tables[ti];
+        var tRows = [];
+        try { tRows = await allCached(tbl); } catch (e) { tRows = []; }
+        for (var di = 0; di < dups.length; di++) {
+          var dId = dups[di].dup.id, kId = dups[di].keep.id;
+          for (var ri = 0; ri < tRows.length; ri++) {
+            if (tRows[ri].subject_id === dId) {
+              await updateRow(tbl, tRows[ri].id, { subject_id: kId });
+            }
+          }
+        }
+      }
+      for (var i = 0; i < dups.length; i++) {
+        await deleteRow('subjects', dups[i].dup.id);
+      }
+      showToast('Merged and removed ' + dups.length + ' duplicate subject(s).', 'success');
+      await render('subjects', params);
+    },
     edit: function (t) { acadSubjectModal('Edit subject', fields, L, acadFind(L.subjects, t.dataset.id)); },
     del: function (t) {
       var row = acadFind(L.subjects, t.dataset.id); if (!row) return;
@@ -785,6 +816,8 @@ async function renderLessonPlans(holder, params) {
 
   var html = page('Lesson plans', 'Plan every lesson day of a chapter, or see the whole day at a glance',
     '<button class="btn" data-act="add">+ Add lesson day</button> ' +
+    '<button class="btn ghost" data-act="masterlp">Master Plan</button> ' +
+    '<button class="btn ghost" data-act="acadcal">Academic Calendar</button> ' +
     '<button class="btn ghost" data-act="import">Import days (JSON)</button> ' +
     '<button class="btn ghost" data-act="print-day">Print this day</button> ' +
     '<button class="btn ghost" data-act="print-chapter">Print chapter</button> ' +
@@ -871,7 +904,10 @@ async function renderLessonPlans(holder, params) {
         '<label>Chapter starts</label><input type="date" id="chStart" value="' + esc(ch.start_date || '') + '">' +
         '<label>ends</label><input type="date" id="chEnd" value="' + esc(ch.end_date || '') + '">' +
         '<button class="btn small" data-act="chdates" data-id="' + esc(ch.id) + '">Save dates</button>' +
-        '<button class="btn small ghost" data-act="autofill" data-id="' + esc(ch.id) + '">Auto-fill day dates</button>' +
+        '<button class="btn small ghost" data-act="secplanner" data-id="' + esc(ch.id) + '">Section planner (All sections)</button>' +
+        '<button class="btn small ghost" data-act="autofill" data-id="' + esc(ch.id) + '">Schedule from Routine</button>' +
+        '<button class="btn small ghost" data-act="copyplan" data-id="' + esc(ch.id) + '">Copy to other sections</button>' +
+        '<button class="btn small danger" data-act="clearchplan" data-id="' + esc(ch.id) + '">Delete section plan</button>' +
         '<button class="btn small ghost" data-act="addday" data-id="' + esc(ch.id) + '">+ Add day</button>' +
         '</div>' +
         (ch.start_date ? '<p class="muted" style="margin:8px 0 0;font-size:13px">Day ' + (chPlans.length + 1) +
@@ -888,7 +924,8 @@ async function renderLessonPlans(holder, params) {
           return '<input type="checkbox" data-act="done" data-id="' + esc(r.id) + '"' + (r.done ? ' checked' : '') + '>';
         } },
         { label: 'Actions', render: function (r) {
-          return '<button class="btn small ghost" data-act="eval" data-id="' + esc(r.id) + '">Evaluate</button> ' + acadEditDel(r.id);
+          return '<button class="btn small ghost" data-act="push1" data-id="' + esc(r.id) + '" title="Shift this &amp; following days +1 class">Push +1</button> ' +
+            '<button class="btn small ghost" data-act="eval" data-id="' + esc(r.id) + '">Evaluate</button> ' + acadEditDel(r.id);
         } }
       ];
       html += card(chPlans.length + ' day(s) planned', chPlans.length ? tableHtml(ccols, chPlans)
@@ -998,15 +1035,237 @@ async function renderLessonPlans(holder, params) {
       await updateRow('chapters', t.dataset.id, { start_date: s || '', end_date: e || '' });
       await render('lessonplans', params);
     },
+    masterlp: function () {
+      if (typeof window.lpMasterOpenModal === 'function') {
+        window.lpMasterOpenModal(L, chaptersTbl, allPlans, function () { render('lessonplans', params); });
+      }
+    },
+    acadcal: function () {
+      if (typeof window.acadCalOpenModal === 'function') {
+        window.acadCalOpenModal(function () { render('lessonplans', params); });
+      }
+    },
+    push1: function (t) {
+      var row = acadFind(allPlans, t.dataset.id);
+      if (!row || typeof window.lpPushDayForwardModal !== 'function') return;
+      var chDays = allPlans.filter(function (p) { return p.chapter_id === row.chapter_id; });
+      window.lpPushDayForwardModal(L, row, chDays, function () { render('lessonplans', params); });
+    },
+    secplanner: async function (t) {
+      var c = acadFind(chaptersTbl, t.dataset.id);
+      var srcDays = allPlans.filter(function (p) { return p.chapter_id === c.id; })
+        .sort(function (a, b) { return (Number(a.day_no) || 0) - (Number(b.day_no) || 0); });
+      if (!srcDays.length) { showToast('Add at least 1 lesson day to this chapter first.', 'warning'); return; }
+      var srcClsObj = L.classById[c.class_id] || {};
+      var srcBase = clsBase(srcClsObj);
+      var srcSubName = String((L.subjectById[c.subject_id] || {}).name || '').trim().toLowerCase();
+      var g = chapGroupOf(chaptersTbl, L.classes, L.subjects, c);
+      var existingByClsId = {};
+      (g ? g.rows : [c]).forEach(function (r) { existingByClsId[r.class_id] = r; });
+
+      /* Include EVERY section of this base class, even if the chapter hasn't been created in that section yet */
+      var allSecClasses = L.classes.filter(function (cl) { return clsBase(cl) === srcBase; });
+      var secRows = allSecClasses.map(function (cl) {
+        if (existingByClsId[cl.id]) return existingByClsId[cl.id];
+        var matchSub = L.subjects.find(function (s) {
+          return s.class_id === cl.id && String(s.name || '').trim().toLowerCase() === srcSubName;
+        });
+        return {
+          id: '__new__:' + cl.id,
+          class_id: cl.id,
+          subject_id: matchSub ? matchSub.id : c.subject_id,
+          section: cl.section || '(no section)',
+          start_date: '',
+          _isNew: true
+        };
+      });
+      var allRt = [];
+      try { allRt = await allCached('routine'); } catch (e) { allRt = []; }
+
+      var tableRows = secRows.map(function (r) {
+        var rDays = allRt.filter(function (rt) {
+          return rt.class_id === r.class_id && (!r.subject_id || !rt.subject_id || rt.subject_id === r.subject_id);
+        }).map(function (rt) { return rt.day; }).filter(Boolean);
+        var uniqDays = [];
+        rDays.forEach(function (d) { if (uniqDays.indexOf(d) < 0) uniqDays.push(d); });
+        var curCount = allPlans.filter(function (p) { return p.chapter_id === r.id; }).length;
+        var hasMine = inScopeClass(r.class_id) || uniqDays.length > 0;
+        return '<tr data-sec-ch="' + esc(r.id) + '">' +
+          '<td style="text-align:center"><input type="checkbox" class="sp-chk"' + (hasMine ? ' checked' : '') + '></td>' +
+          '<td><b>' + esc(r.section || '(no section)') + '</b></td>' +
+          '<td>' + (uniqDays.length ? uniqDays.map(function (d) { return chip(d.slice(0, 3), 'blue'); }).join(' ') : '<span class="muted">Sun–Thu (no routine)</span>') + '</td>' +
+          '<td style="text-align:center">' + chip(curCount + ' / ' + srcDays.length + 'd', curCount >= srcDays.length ? 'green' : 'amber') + '</td>' +
+          '<td><input type="date" class="sp-start" value="' + esc(r.start_date || c.start_date || ymd()) + '"></td>' +
+        '</tr>';
+      }).join('');
+
+      var body = '<p class="muted" style="margin-top:0;font-size:13px">Set each section\'s <b>Start date</b> below. Clicking <b>Sync &amp; Schedule All</b> copies missing master days (' + srcDays.length + ' day(s)) and assigns dates using <b>each section\'s own Routine</b>.</p>' +
+        '<div class="tablewrap"><table class="table" style="margin:0;font-size:13px">' +
+          '<thead><tr><th style="width:32px"></th><th>Section</th><th>Routine Days</th><th>Planned</th><th>Start Date</th></tr></thead>' +
+          '<tbody>' + tableRows + '</tbody>' +
+        '</table></div>';
+
+      modal('Section-wise Lesson Plan & Schedule — ' + c.title, body, async function (bg) {
+        var totalScheduled = 0;
+        var rowsDom = qa('tr[data-sec-ch]', bg);
+        for (var ri = 0; ri < rowsDom.length; ri++) {
+          var tr = rowsDom[ri];
+          var chk = q('.sp-chk', tr);
+          if (chk && !chk.checked) continue;
+          var chIdTarget = tr.dataset.secCh;
+          var startStr = (q('.sp-start', tr) || {}).value || '';
+          var targetCh = null;
+          if (chIdTarget.indexOf('__new__:') === 0) {
+            var newClsId = chIdTarget.slice(8);
+            var matchSub = L.subjects.find(function (s) {
+              return s.class_id === newClsId && String(s.name || '').trim().toLowerCase() === srcSubName;
+            });
+            targetCh = await insertRow('chapters', {
+              class_id: newClsId,
+              subject_id: matchSub ? matchSub.id : c.subject_id,
+              title: c.title,
+              order_no: Number(c.order_no) || 0,
+              start_date: startStr,
+              end_date: '',
+              status: 'planned'
+            });
+          } else {
+            targetCh = acadFind(chaptersTbl, chIdTarget);
+            if (!targetCh) continue;
+            if (startStr && startStr !== targetCh.start_date) {
+              await updateRow('chapters', targetCh.id, { start_date: startStr });
+            }
+          }
+
+          /* Copy missing master days */
+          var exist = allPlans.filter(function (p) { return p.chapter_id === targetCh.id; });
+          var existMap = {};
+          exist.forEach(function (p) { existMap[Number(p.day_no) || 0] = p; });
+          for (var di = 0; di < srcDays.length; di++) {
+            var sd = srcDays[di];
+            var dNo = Number(sd.day_no) || (di + 1);
+            if (!existMap[dNo]) {
+              var created = await insertRow('lesson_plans', {
+                class_id: targetCh.class_id, subject_id: targetCh.subject_id, chapter_id: targetCh.id,
+                day_no: dNo, period: sd.period || 0, date: '',
+                topic: sd.topic || '', outcomes: sd.outcomes || '', success_criteria: sd.success_criteria || '',
+                starter: sd.starter || '', main_flow: sd.main_flow || '', group_work: sd.group_work || '',
+                wrapup: sd.wrapup || '', materials: sd.materials || '', differentiation: sd.differentiation || '',
+                cw: sd.cw || '', hw: sd.hw || '', done: false
+              });
+              existMap[dNo] = created;
+            }
+          }
+
+          /* Schedule dates using this section's Routine */
+          if (startStr) {
+            var rtRows = allRt.filter(function (rt) {
+              return rt.class_id === targetCh.class_id && (!targetCh.subject_id || !rt.subject_id || rt.subject_id === targetCh.subject_id);
+            });
+            var allowed = {};
+            rtRows.forEach(function (rt) { if (rt.day) allowed[String(rt.day).trim().toLowerCase()] = true; });
+            var hasRt = Object.keys(allowed).length > 0;
+            var orderedDays = Object.keys(existMap).map(Number).sort(function (a, b) { return a - b; });
+            var cur = new Date(startStr + 'T00:00:00');
+            for (var k = 0; k < orderedDays.length; k++) {
+              var safety = 0;
+              while (safety < 120) {
+                var dn = dayName(ymd(cur)).toLowerCase();
+                if (hasRt ? !!allowed[dn] : (dn !== 'friday' && dn !== 'saturday')) break;
+                cur.setDate(cur.getDate() + 1);
+                safety++;
+              }
+              await updateRow('lesson_plans', existMap[orderedDays[k]].id, { date: ymd(cur) });
+              totalScheduled++;
+              cur.setDate(cur.getDate() + 1);
+            }
+          }
+        }
+        showToast('Synced & scheduled ' + totalScheduled + ' lesson day(s) across ' + rowsDom.length + ' section(s)!', 'success');
+        await render('lessonplans', params);
+      }, 'Sync & Schedule All');
+    },
+    clearchplan: function (t) {
+      var c = acadFind(chaptersTbl, t.dataset.id);
+      if (!c) return;
+      var cnt = allPlans.filter(function (p) { return p.chapter_id === c.id; }).length;
+      if (!cnt) { showToast('No lesson days to delete for this section.', 'warning'); return; }
+      confirmBox('Delete all ' + cnt + ' lesson day(s) for ' + clsName(L.classById[c.class_id]) + ' — ' + c.title + '?', async function () {
+        await deleteWhere('lesson_plans', function (p) { return p.chapter_id === c.id; });
+        showToast('Deleted ' + cnt + ' lesson day(s).');
+        await render('lessonplans', params);
+      });
+    },
     autofill: async function (t) {
       var c = acadFind(chaptersTbl, t.dataset.id);
-      if (!c.start_date) { showToast('Set the chapter start date first.', 'warning'); return; }
+      var sInp = q('#chStart', holder);
+      var startStr = (sInp && sInp.value) || c.start_date;
+      if (!startStr) { showToast('Pick a Chapter start date first.', 'warning'); return; }
+      if (sInp && sInp.value && sInp.value !== c.start_date) {
+        await updateRow('chapters', c.id, { start_date: sInp.value });
+      }
       var days = allPlans.filter(function (p) { return p.chapter_id === c.id; })
         .sort(function (a, b) { return (Number(a.day_no) || 0) - (Number(b.day_no) || 0); });
+      if (!days.length) { showToast('No lesson days under this chapter yet.', 'warning'); return; }
+
+      /* Match this section + subject's actual Routine days (e.g. Sun, Mon, Wed) */
+      var rtRows = [];
+      try {
+        rtRows = (await allCached('routine')).filter(function (r) {
+          return r.class_id === c.class_id && (!c.subject_id || !r.subject_id || r.subject_id === c.subject_id);
+        });
+      } catch (e) { rtRows = []; }
+      var allowedDays = {};
+      rtRows.forEach(function (r) { if (r.day) allowedDays[String(r.day).trim().toLowerCase()] = true; });
+      var hasRoutine = Object.keys(allowedDays).length > 0;
+
+      var cur = new Date(startStr + 'T00:00:00');
+      var assigned = 0;
       for (var i = 0; i < days.length; i++) {
-        await updateRow('lesson_plans', days[i].id, { date: lpDateFromStart(c.start_date, Number(days[i].day_no) || i + 1) });
+        var safety = 0;
+        while (safety < 120) {
+          var dn = dayName(ymd(cur)).toLowerCase();
+          var isWorking = hasRoutine ? !!allowedDays[dn] : (dn !== 'friday' && dn !== 'saturday');
+          if (isWorking) break;
+          cur.setDate(cur.getDate() + 1);
+          safety++;
+        }
+        await updateRow('lesson_plans', days[i].id, { date: ymd(cur) });
+        assigned++;
+        cur.setDate(cur.getDate() + 1);
       }
-      showToast('Dates set for ' + days.length + ' day(s).', 'success');
+      showToast('Scheduled ' + assigned + ' day(s) using ' + (hasRoutine ? 'this section\'s Routine' : 'Sun–Thu') + '.', 'success');
+      await render('lessonplans', params);
+    },
+    copyplan: async function (t) {
+      var c = acadFind(chaptersTbl, t.dataset.id);
+      var srcDays = allPlans.filter(function (p) { return p.chapter_id === c.id; })
+        .sort(function (a, b) { return (Number(a.day_no) || 0) - (Number(b.day_no) || 0); });
+      if (!srcDays.length) { showToast('Add lesson days to this chapter first.', 'warning'); return; }
+      var g = chapGroupOf(chaptersTbl, L.classes, L.subjects, c);
+      var others = (g ? g.rows : []).filter(function (r) { return r.id !== c.id; });
+      if (!others.length) { showToast('No other sections have this chapter yet.', 'warning'); return; }
+      var copied = 0;
+      for (var oi = 0; oi < others.length; oi++) {
+        var dst = others[oi];
+        var exist = allPlans.filter(function (p) { return p.chapter_id === dst.id; });
+        var existMap = {};
+        exist.forEach(function (p) { existMap[Number(p.day_no) || 0] = true; });
+        for (var di = 0; di < srcDays.length; di++) {
+          var sd = srcDays[di];
+          if (existMap[Number(sd.day_no) || 0]) continue;
+          await insertRow('lesson_plans', {
+            class_id: dst.class_id, subject_id: dst.subject_id, chapter_id: dst.id,
+            day_no: sd.day_no, period: sd.period || 0, date: '',
+            topic: sd.topic || '', outcomes: sd.outcomes || '', success_criteria: sd.success_criteria || '',
+            starter: sd.starter || '', main_flow: sd.main_flow || '', group_work: sd.group_work || '',
+            wrapup: sd.wrapup || '', materials: sd.materials || '', differentiation: sd.differentiation || '',
+            cw: sd.cw || '', hw: sd.hw || '', done: false
+          });
+          copied++;
+        }
+      }
+      showToast('Copied ' + copied + ' master day(s) to ' + others.length + ' other section(s).', 'success');
       await render('lessonplans', params);
     },
     import: function () { acadImportDaysModal(L, chaptersTbl, { cls: cls, subj: subj, ch: chId }); },

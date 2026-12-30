@@ -104,6 +104,10 @@ async function renderTeachers(holder) {
   html += tableHtml(cols, rows, { empty: 'No teachers yet. Add your first teacher above.' });
 
   holder.innerHTML = html;
+  var calBtn = q('[data-act="acadcal"]', holder);
+  if (calBtn) calBtn.onclick = function () {
+    if (typeof window.acadCalOpenModal === 'function') window.acadCalOpenModal();
+  };
 
   q('#adm-t-add', holder).onclick = function () { admTeacherModal(null); };
   admBindActions(holder, rows,
@@ -181,6 +185,10 @@ async function renderActivities(holder) {
   }));
 
   holder.innerHTML = html;
+  var calBtn = q('[data-act="acadcal"]', holder);
+  if (calBtn) calBtn.onclick = function () {
+    if (typeof window.acadCalOpenModal === 'function') window.acadCalOpenModal();
+  };
 
   q('#adm-a-add', holder).onclick = function () { admActivityModal(null, L.classes); };
   admBindActions(holder, rows,
@@ -298,6 +306,10 @@ async function renderMaterials(holder, params) {
   });
 
   holder.innerHTML = html;
+  var calBtn = q('[data-act="acadcal"]', holder);
+  if (calBtn) calBtn.onclick = function () {
+    if (typeof window.acadCalOpenModal === 'function') window.acadCalOpenModal();
+  };
 
   /* filter selects re-render on change */
   q('[name="f_class"]', holder).onchange = function () { admMatState.class = this.value; render('materials'); };
@@ -474,6 +486,10 @@ async function renderSettings(holder) {
     '</ol>');
 
   holder.innerHTML = html;
+  var calBtn = q('[data-act="acadcal"]', holder);
+  if (calBtn) calBtn.onclick = function () {
+    if (typeof window.acadCalOpenModal === 'function') window.acadCalOpenModal();
+  };
 
   /* --- bindings --- */
   wireScopeToggle(holder);
@@ -1163,6 +1179,10 @@ async function renderTeacherProfile(holder, params) {
     var html = page('My Profile', 'Teacher profile and ID card info');
     html += emptyState('No teacher selected. Go to Tools & Admin → Settings → Who am I? to pick yourself.');
     holder.innerHTML = html;
+  var calBtn = q('[data-act="acadcal"]', holder);
+  if (calBtn) calBtn.onclick = function () {
+    if (typeof window.acadCalOpenModal === 'function') window.acadCalOpenModal();
+  };
     return;
   }
 
@@ -1294,6 +1314,10 @@ async function renderTeacherProfile(holder, params) {
   }
 
   holder.innerHTML = html;
+  var calBtn = q('[data-act="acadcal"]', holder);
+  if (calBtn) calBtn.onclick = function () {
+    if (typeof window.acadCalOpenModal === 'function') window.acadCalOpenModal();
+  };
 
   var sigFile = q('#tp-sig-file', holder);
   if (sigFile) sigFile.onchange = async function () {

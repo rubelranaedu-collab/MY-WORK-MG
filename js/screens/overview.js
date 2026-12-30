@@ -110,12 +110,13 @@ async function nextChapterTest(chapters, today) {
 /* score text like 0.75 for a tile label */
 function scoreText(x) { return String(Math.round(x * 100) / 100); }
 
-async function renderDashboard(holder) {
+async function renderDashboard(holder, params) {
+  params = params || {};
   var L = await lookups();
   var name = schoolName(await getSchool());
   var me = await meTeacher();
   var now = new Date();
-  var today = ymd();
+  var today = params.date || ymd();
   var todayDay = dayName(today);
   var cur = clockHM(now);
 
@@ -160,6 +161,8 @@ async function renderDashboard(holder) {
     '<p class="h-sub">' + esc(todayDay) + ' · ' + esc(today) + ' · ' + esc(hhmm(now)) +
     ' · ' + mine.length + (mine.length === 1 ? ' period' : ' periods') + ' for you today</p>' +
     '</div><div class="h-right">' +
+    '<input type="date" id="dash-date" value="' + esc(today) + '" style="height:34px;border-radius:8px;border:1px solid rgba(255,255,255,.35);padding:0 8px;font-size:13px">' +
+    (today !== ymd() ? '<button class="btn ghost" id="dash-today">Today</button>' : '') +
     '<button class="btn ghost" data-go="teacherprofile">My profile</button>' +
     '<button class="btn ghost" data-go="routine">My routine</button>' +
     '<button class="btn gold" data-go="tasks">+ Task</button>' +
@@ -287,7 +290,7 @@ async function renderDashboard(holder) {
   var tl;
   var todayPlans = [];
   var chaptersToday = [];
-  try { todayPlans = (await allCached('lesson_plans')).filter(function (p) { return p.date === today; }); } catch (e) { todayPlans = []; }
+  try { todayPlans = (await allCached('lesson_plans', { force: true })).filter(function (p) { return String(p.date || '').slice(0, 10) === today; }); } catch (e) { todayPlans = []; }
   try { chaptersToday = await allCached('chapters'); } catch (e) { chaptersToday = []; }
   if (!mine.length) {
     tl = emptyState('Your ' + todayDay + ' is empty.');
@@ -363,7 +366,9 @@ async function renderDashboard(holder) {
   html += card('My day', tl);
 
   /* ---- Today's Lesson Plan snapshot (avoids opening PDFs) ---- */
-  var myTodayPlans = (todayPlans || []).filter(function (p) { return inScopePlan(p); })
+  var myClassIdsToday = {};
+  mine.forEach(function (c) { myClassIdsToday[c.classId] = true; });
+  var myTodayPlans = (todayPlans || []).filter(function (p) { return myClassIdsToday[p.class_id] || inScopePlan(p); })
     .sort(function (a, b) { return (Number(a.period) || 0) - (Number(b.period) || 0); });
   if (myTodayPlans.length) {
     var lpCards = myTodayPlans.map(function (p) {
@@ -383,8 +388,9 @@ async function renderDashboard(holder) {
           '</div>' : '') +
         '</div>' +
         '<div class="chip-row">' +
+          '<button class="btn small" type="button" data-full-lp="' + esc(p.id) + '">Full plan</button>' +
           '<button class="btn small ghost" data-go="dailysubmission" data-cls="' + esc(p.class_id) + '" data-subj="' + esc(p.subject_id || '') + '">CW/HW</button>' +
-          '<button class="btn small ghost" data-go="lessonplans" data-cls="' + esc(p.class_id) + '">Plan</button>' +
+          '<button class="btn small ghost" data-go="lessonplans" data-cls="' + esc(p.class_id) + '">Edit</button>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -422,6 +428,33 @@ async function renderDashboard(holder) {
 
   html += '<div class="grid cols-2">' + card('Notice board', noticeHtml) + card('Upcoming work', workHtml) + '</div>';
 
+  /* ---- Today's CW / HW Table (Class | Section | Subject | CW | HW) ---- */
+  var cwHwTableRows = (todayPlans || []).slice().sort(function (a, b) {
+    var ca = clsName(L.classById[a.class_id]) || '', cb = clsName(L.classById[b.class_id]) || '';
+    return ca.localeCompare(cb) || (Number(a.period) || 0) - (Number(b.period) || 0);
+  });
+  var cwHwTableHtml = cwHwTableRows.length
+    ? '<div class="tablewrap"><table class="table" style="font-size:13px">' +
+        '<thead><tr><th>Class</th><th>Section</th><th>Subject</th><th>CW</th><th>HW</th><th></th></tr></thead><tbody>' +
+        cwHwTableRows.map(function (p) {
+          var c = L.classById[p.class_id] || {};
+          var s = L.subjectById[p.subject_id] || {};
+          return '<tr>' +
+            '<td><b>' + esc(clsWord(c.name || '') || c.name || '—') + '</b></td>' +
+            '<td>' + esc(c.section || '—') + '</td>' +
+            '<td>' + esc(s.name || '—') + '</td>' +
+            '<td>' + esc(p.cw || '—') + '</td>' +
+            '<td>' + esc(p.hw || '—') + '</td>' +
+            '<td style="white-space:nowrap">' +
+              '<button class="btn small ghost" type="button" data-full-lp="' + esc(p.id) + '">Full plan</button> ' +
+              '<button class="btn small ghost" data-go="dailysubmission" data-cls="' + esc(p.class_id) + '" data-subj="' + esc(p.subject_id || '') + '">CW/HW</button>' +
+            '</td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table></div>'
+    : emptyState('No lesson plans / CW / HW scheduled for ' + esc(today) + '.');
+  html += card("Today's CW / HW (All Classes · " + esc(today) + ')', cwHwTableHtml);
+
   /* ---- quick links: the things he taps every day ---- */
   html += card('Jump to', '<div class="quick">' +
     '<a href="#attendance"><b>Attendance</b><span>One tap per student</span></a>' +
@@ -435,6 +468,34 @@ async function renderDashboard(holder) {
     '</div>');
 
   holder.innerHTML = html;
+
+  var dashDate = q('#dash-date', holder);
+  if (dashDate) dashDate.onchange = function () { go('dashboard', { date: this.value || ymd() }); };
+  var dashToday = q('#dash-today', holder);
+  if (dashToday) dashToday.onclick = function () { go('dashboard', {}); };
+
+  qa('[data-full-lp]', holder).forEach(function (btn) {
+    btn.onclick = function () {
+      var p = (todayPlans || []).find(function (x) { return x.id === btn.dataset.fullLp; });
+      if (!p) return;
+      var pc = L.classById[p.class_id] || {};
+      var ps = L.subjectById[p.subject_id] || {};
+      var pch = chaptersToday.find(function (x) { return x.id === p.chapter_id; });
+      function row(lbl, val) {
+        return val ? '<div style="margin-bottom:6px"><b>' + lbl + ':</b> ' + esc(val).replace(/\n/g, '<br>') + '</div>' : '';
+      }
+      var body = '<div class="muted" style="font-size:12.5px;margin-bottom:10px">' +
+        esc(clsName(pc) || '') + ' · ' + esc(ps.name || '') + (p.period ? ' · Period ' + esc(p.period) : '') +
+        (pch ? ' · ' + esc(pch.title) : '') + ' · ' + esc(p.date || '') + '</div>' +
+        row('Topic', p.topic) + row('Outcomes', p.outcomes) + row('Success criteria', p.success_criteria) +
+        row('Starter', p.starter) + row('Main teaching', p.main_flow) + row('Group / pair work', p.group_work) +
+        row('Wrap-up', p.wrapup) + row('Materials', p.materials) + row('Differentiation', p.differentiation) +
+        '<div style="margin-top:8px;padding:8px;background:#f0fdf4;border-radius:6px">' +
+          row('CW (Class Work)', p.cw) + row('HW (Home Work)', p.hw) +
+        '</div>';
+      modal('Full Lesson Plan', body, function () {}, 'Close');
+    };
+  });
 }
 
 async function renderMyClasses(holder, params) {
@@ -494,6 +555,34 @@ async function renderMyClasses(holder, params) {
   }
   html += '</div>';
   holder.innerHTML = html;
+
+  var dashDate = q('#dash-date', holder);
+  if (dashDate) dashDate.onchange = function () { go('dashboard', { date: this.value || ymd() }); };
+  var dashToday = q('#dash-today', holder);
+  if (dashToday) dashToday.onclick = function () { go('dashboard', {}); };
+
+  qa('[data-full-lp]', holder).forEach(function (btn) {
+    btn.onclick = function () {
+      var p = (todayPlans || []).find(function (x) { return x.id === btn.dataset.fullLp; });
+      if (!p) return;
+      var pc = L.classById[p.class_id] || {};
+      var ps = L.subjectById[p.subject_id] || {};
+      var pch = chaptersToday.find(function (x) { return x.id === p.chapter_id; });
+      function row(lbl, val) {
+        return val ? '<div style="margin-bottom:6px"><b>' + lbl + ':</b> ' + esc(val).replace(/\n/g, '<br>') + '</div>' : '';
+      }
+      var body = '<div class="muted" style="font-size:12.5px;margin-bottom:10px">' +
+        esc(clsName(pc) || '') + ' · ' + esc(ps.name || '') + (p.period ? ' · Period ' + esc(p.period) : '') +
+        (pch ? ' · ' + esc(pch.title) : '') + ' · ' + esc(p.date || '') + '</div>' +
+        row('Topic', p.topic) + row('Outcomes', p.outcomes) + row('Success criteria', p.success_criteria) +
+        row('Starter', p.starter) + row('Main teaching', p.main_flow) + row('Group / pair work', p.group_work) +
+        row('Wrap-up', p.wrapup) + row('Materials', p.materials) + row('Differentiation', p.differentiation) +
+        '<div style="margin-top:8px;padding:8px;background:#f0fdf4;border-radius:6px">' +
+          row('CW (Class Work)', p.cw) + row('HW (Home Work)', p.hw) +
+        '</div>';
+      modal('Full Lesson Plan', body, function () {}, 'Close');
+    };
+  });
 }
 
 function rosterCount(L, classId) {
