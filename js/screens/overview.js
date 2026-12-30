@@ -400,10 +400,16 @@ async function renderDashboard(holder, params) {
   /* ---- notices + upcoming work ---- */
   var notices = [];
   try { notices = (typeof latestNotices === 'function') ? (await latestNotices(5)) : []; } catch (e) { notices = []; }
-  var noticeHtml = notices.length ? notices.map(function (n) {
-    return '<div class="notice-item"><div class="n-title">' + esc(n.title) + '</div>' +
+  var noticeHtml = notices.length ? notices.map(function (n, idx) {
+    var bodyTxt = typeof ntFormatBody === 'function' ? ntFormatBody(n.detail) : esc(n.detail);
+    var meta = typeof ntParseMeta === 'function' ? ntParseMeta(n.detail) : { tag: '', deadline: '' };
+    var badges = (idx === 0 ? chip('Latest', 'green') + ' ' : '') +
+      (meta.tag === 'urgent' ? chip('Urgent', 'red') + ' ' : (meta.tag === 'guardian' ? chip('Guardian Only', 'blue') + ' ' : '')) +
+      (meta.deadline ? chip('Deadline: ' + meta.deadline, 'amber') : '');
+    return '<div class="notice-item" style="border-left:3px solid ' + (meta.tag === 'urgent' ? '#dc2626' : (meta.tag === 'guardian' ? '#2563eb' : '#0e6f4a')) + ';padding-left:10px">' +
+      '<div class="n-title">' + esc(n.title) + (badges ? ' <span class="chip-row" style="display:inline-flex;margin-left:6px">' + badges + '</span>' : '') + '</div>' +
       '<div class="n-date">' + esc(n.date ? dayName(n.date) + ' · ' + n.date : '') + '</div>' +
-      (n.detail ? '<div class="n-body">' + esc(n.detail) + '</div>' : '') + '</div>';
+      (n.detail ? '<div class="n-body">' + bodyTxt + '</div>' : '') + '</div>';
   }).join('') : emptyState('No notices yet. Post one on the Notice board.');
   noticeHtml += '<p class="muted" style="margin:10px 0 0"><a href="#notices">Open notice board</a></p>';
 

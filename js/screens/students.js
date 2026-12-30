@@ -69,10 +69,20 @@ function stuShowRows(rows, show) {
    of his edit instead of losing the whole form. */
 function stuHasPhoto(s) { return /^data:image\//.test(String((s || {}).photo || '')); }
 
+function stuLocalPhotoPath(s) {
+  var key = String((s && (s.roll || s.id)) || '').trim();
+  return key ? ('assets/students/' + encodeURIComponent(key) + '.jpeg') : '';
+}
+
 function stuThumbHtml(s, size) {
-  return stuHasPhoto(s)
-    ? '<img class="stu-thumb" style="width:' + size + 'px;height:' + size + 'px" src="' + esc(s.photo) + '" alt="">'
-    : '<span class="stu-thumb stu-thumb-none" style="width:' + size + 'px;height:' + size + 'px"></span>';
+  if (stuHasPhoto(s)) {
+    return '<img class="stu-thumb" style="width:' + size + 'px;height:' + size + 'px;object-fit:cover;border-radius:50%" src="' + esc(s.photo) + '" alt="">';
+  }
+  var localSrc = stuLocalPhotoPath(s);
+  if (localSrc) {
+    return '<img class="stu-thumb" style="width:' + size + 'px;height:' + size + 'px;object-fit:cover;border-radius:50%" src="' + esc(localSrc) + '" onerror="this.style.display=\'none\'" alt="">';
+  }
+  return '<span class="stu-thumb stu-thumb-none" style="width:' + size + 'px;height:' + size + 'px"></span>';
 }
 
 function stuPhotoFieldHtml(s) {

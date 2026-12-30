@@ -1,8 +1,10 @@
 /* Smart School — Global Academic Calendar + Master Lesson Plan + Section Scheduler
    1) Academic Calendar (SL, Event, From Date, To Date, Off-day?, Import JSON)
-   2) Master Lesson Plan (Class + Subject + Chapter, global for all sections)
-   3) Apply Master Plan to any Section (reads Routine weekdays + skips Academic Calendar off-days)
-   4) Push / Shift a lesson day +1 class with a reason note (shifts all subsequent days)
+   2) Master Lesson Plan (2-tab modal:
+      - Tab 1: Setup Chapter Master Plan (Import JSON, Sample JSON, Add/Edit/Delete days, Pull)
+      - Tab 2: Setup Days to Sections (Select-all checkboxes, Start Date per section,
+               Apply & Schedule via Routine + Calendar, Clear Selected Sections))
+   3) Push / Shift a lesson day +1 class with a reason note (shifts all subsequent days)
    Persisted per active session in localStorage + Supabase settings backup. */
 
 function lmCurSession() {
@@ -173,6 +175,8 @@ window.lpMasterOpenModal = async function (L, allChapters, allPlans, onDone) {
   });
   var curBase = baseList[0];
   var master = lpMasterLoad();
+  var allRt = [];
+  try { allRt = await allCached('routine'); } catch (e) { allRt = []; }
 
   function subjOptsFor(base) {
     var seen = {}, out = [];
@@ -200,28 +204,41 @@ window.lpMasterOpenModal = async function (L, allChapters, allPlans, onDone) {
     return out;
   }
 
-  var initSub = subjOptsFor(curBase)[0] || '';
-  var initChap = chapOptsFor(curBase, initSub)[0] || '';
+  var sampleJson = JSON.stringify([
+    { day: 1, topic: 'Introduction & basic concepts', outcomes: 'Define key terms', main_flow: 'Board examples + guided practice', cw: 'Ex 1.1 Q1-3', hw: 'Ex 1.1 Q4-6' },
+    { day: 2, topic: 'Problem solving & applications', outcomes: 'Solve word problems', main_flow: 'Group work + board check', cw: 'Ex 1.2 Q1-2', hw: 'Revise Ex 1.1-1.2' }
+  ], null, 2);
 
   var body = '<div style="display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;margin-bottom:10px">' +
       '<div class="field" style="margin:0"><label>Class</label><select id="lm-base">' + optionsHtml(baseList.map(function (b) { return { value: b, label: b }; }), curBase) + '</select></div>' +
       '<div class="field" style="margin:0"><label>Subject</label><select id="lm-sub"></select></div>' +
       '<div class="field" style="margin:0"><label>Chapter</label><select id="lm-ch"></select></div>' +
     '</div>' +
-    '<div class="chip-row" style="margin-bottom:8px">' +
-      '<button type="button" class="btn small" id="lm-add-day">+ Add master day</button>' +
-      '<button type="button" class="btn small ghost" id="lm-pull">Pull from existing section</button>' +
+    '<div class="chip-row" style="margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:8px">' +
+      '<button type="button" class="btn small" id="lm-tab-1">1. Master Plan Days</button>' +
+      '<button type="button" class="btn small ghost" id="lm-tab-2">2. Setup Days to Sections</button>' +
     '</div>' +
-    '<div class="tablewrap" style="max-height:220px"><table class="table" style="margin:0;font-size:12px">' +
-      '<thead><tr><th style="width:45px">Day</th><th>Topic</th><th>CW</th><th>HW</th><th style="width:45px"></th></tr></thead>' +
-      '<tbody id="lm-tbody"></tbody>' +
-    '</table></div>' +
-    '<div style="margin-top:12px;padding:10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px">' +
-      '<b style="font-size:13px;color:#065f46">Apply Master Plan to Section</b>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-top:6px">' +
-        '<div class="field" style="margin:0"><label>Section</label><select id="lm-sec"></select></div>' +
-        '<div class="field" style="margin:0"><label>Start Date</label><input type="date" id="lm-start" value="' + esc(ymd()) + '"></div>' +
-        '<button type="button" class="btn small" id="lm-apply">Apply &amp; Schedule</button>' +
+    '<div id="lm-pane-1">' +
+      '<div class="chip-row" style="margin-bottom:8px">' +
+        '<button type="button" class="btn small" id="lm-add-day">+ Add day</button>' +
+        '<label class="btn small ghost" style="margin:0;cursor:pointer">Import JSON<input type="file" id="lm-imp-json" accept=".json" style="display:none"></label>' +
+        '<button type="button" class="btn small ghost" id="lm-smp-json">Sample JSON</button>' +
+        '<button type="button" class="btn small ghost" id="lm-pull">Pull from section</button>' +
+      '</div>' +
+      '<div class="tablewrap" style="max-height:260px"><table class="table" style="margin:0;font-size:12px">' +
+        '<thead><tr><th style="width:40px">Day</th><th>Topic</th><th>CW</th><th>HW</th><th style="width:82px">Actions</th></tr></thead>' +
+        '<tbody id="lm-tbody"></tbody>' +
+      '</table></div>' +
+    '</div>' +
+    '<div id="lm-pane-2" style="display:none">' +
+      '<p class="muted" style="margin:0 0 8px;font-size:12.5px">Select sections, set each Start Date, and click <b>Apply &amp; Schedule</b>. Dates follow each section\'s Routine and skip Academic Calendar off-days.</p>' +
+      '<div class="tablewrap" style="max-height:240px"><table class="table" style="margin:0;font-size:12.5px">' +
+        '<thead><tr><th style="width:32px"><input type="checkbox" id="lm-sec-all" checked></th><th>Section</th><th>Routine Days</th><th>Planned</th><th>Start Date</th></tr></thead>' +
+        '<tbody id="lm-sec-tbody"></tbody>' +
+      '</table></div>' +
+      '<div class="chip-row" style="margin-top:10px">' +
+        '<button type="button" class="btn small" id="lm-apply-sel">Apply &amp; Schedule Selected</button>' +
+        '<button type="button" class="btn small danger" id="lm-clear-sel">Clear Selected Sections</button>' +
       '</div>' +
     '</div>';
 
@@ -230,17 +247,51 @@ window.lpMasterOpenModal = async function (L, allChapters, allPlans, onDone) {
   function curKey() {
     return (q('#lm-base', bg).value + '|' + q('#lm-sub', bg).value + '|' + q('#lm-ch', bg).value).toLowerCase();
   }
+
+  function openDayEditor(idx) {
+    var k = curKey();
+    var days = master[k] || [];
+    var d = idx >= 0 ? days[idx] : { topic: '', outcomes: '', main_flow: '', cw: '', hw: '' };
+    var edBody = '<div class="field"><label>Topic *</label><input id="lme-topic" type="text" value="' + esc(d.topic || '') + '"></div>' +
+      '<div class="field"><label>Learning Outcomes</label><textarea id="lme-out" rows="2">' + esc(d.outcomes || '') + '</textarea></div>' +
+      '<div class="field"><label>Main Teaching / Flow</label><textarea id="lme-flow" rows="2">' + esc(d.main_flow || '') + '</textarea></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+        '<div class="field"><label>CW (Class Work)</label><textarea id="lme-cw" rows="2">' + esc(d.cw || '') + '</textarea></div>' +
+        '<div class="field"><label>HW (Home Work)</label><textarea id="lme-hw" rows="2">' + esc(d.hw || '') + '</textarea></div>' +
+      '</div>';
+    modal(idx >= 0 ? ('Edit Master Day ' + (idx + 1)) : ('Add Master Day ' + (days.length + 1)), edBody, function (eb) {
+      var topic = q('#lme-topic', eb).value.trim();
+      if (!topic) { showToast('Topic is required.', 'warning'); return false; }
+      var item = {
+        topic: topic,
+        outcomes: q('#lme-out', eb).value.trim(),
+        main_flow: q('#lme-flow', eb).value.trim(),
+        cw: q('#lme-cw', eb).value.trim(),
+        hw: q('#lme-hw', eb).value.trim()
+      };
+      if (!master[k]) master[k] = [];
+      if (idx >= 0) master[k][idx] = Object.assign({}, master[k][idx], item);
+      else master[k].push(item);
+      lpMasterSave(master);
+      renderDays();
+    }, 'Save day');
+  }
+
   function renderDays() {
     var days = master[curKey()] || [];
     var tb = q('#lm-tbody', bg);
     if (!days.length) {
-      tb.innerHTML = '<tr><td colspan="5" class="muted" style="text-align:center;padding:12px">No master days yet. Click “+ Add master day” or “Pull from existing section”.</td></tr>';
+      tb.innerHTML = '<tr><td colspan="5" class="muted" style="text-align:center;padding:12px">No master days yet. Click “+ Add day”, “Import JSON”, or “Pull from section”.</td></tr>';
       return;
     }
     tb.innerHTML = days.map(function (d, i) {
       return '<tr><td><b>' + (i + 1) + '</b></td><td>' + esc(d.topic || '—') + '</td><td>' + esc(d.cw || '—') + '</td><td>' + esc(d.hw || '—') + '</td>' +
-        '<td><button type="button" class="btn small danger lm-del" data-i="' + i + '">✕</button></td></tr>';
+        '<td style="white-space:nowrap">' +
+          '<button type="button" class="btn small ghost lm-ed" data-i="' + i + '">Edit</button> ' +
+          '<button type="button" class="btn small danger lm-del" data-i="' + i + '">✕</button>' +
+        '</td></tr>';
     }).join('');
+    qa('.lm-ed', bg).forEach(function (b) { b.onclick = function () { openDayEditor(Number(b.dataset.i)); }; });
     qa('.lm-del', bg).forEach(function (b) {
       b.onclick = function () {
         var k = curKey();
@@ -250,12 +301,33 @@ window.lpMasterOpenModal = async function (L, allChapters, allPlans, onDone) {
       };
     });
   }
+
+  function renderSections() {
+    var b = q('#lm-base', bg).value, s = q('#lm-sub', bg).value, chTitle = q('#lm-ch', bg).value;
+    var secs = L.classes.filter(function (c) { return clsBase(c) === b; });
+    var tb = q('#lm-sec-tbody', bg);
+    tb.innerHTML = secs.map(function (c) {
+      var subObj = L.subjects.find(function (sb) { return sb.class_id === c.id && String(sb.name).toLowerCase() === s.toLowerCase(); });
+      var chObj = allChapters.find(function (ch) { return ch.class_id === c.id && String(ch.title).toLowerCase() === chTitle.toLowerCase(); });
+      var rtDays = allRt.filter(function (rt) { return rt.class_id === c.id && (!subObj || !rt.subject_id || rt.subject_id === subObj.id); })
+        .map(function (rt) { return rt.day; }).filter(Boolean);
+      var uniq = [];
+      rtDays.forEach(function (d) { if (uniq.indexOf(d) < 0) uniq.push(d); });
+      var curCnt = chObj ? allPlans.filter(function (p) { return p.chapter_id === chObj.id; }).length : 0;
+      return '<tr data-cid="' + esc(c.id) + '">' +
+        '<td style="text-align:center"><input type="checkbox" class="lm-sec-chk"' + (inScopeClass(c.id) || uniq.length ? ' checked' : '') + '></td>' +
+        '<td><b>' + esc(c.section || '(no section)') + '</b></td>' +
+        '<td>' + (uniq.length ? uniq.map(function (d) { return chip(d.slice(0, 3), 'blue'); }).join(' ') : '<span class="muted">Sun–Thu</span>') + '</td>' +
+        '<td style="text-align:center">' + chip(curCnt + 'd', curCnt ? 'green' : 'gray') + '</td>' +
+        '<td><input type="date" class="lm-sec-start" value="' + esc((chObj && chObj.start_date) || ymd()) + '"></td>' +
+      '</tr>';
+    }).join('');
+  }
+
   function refreshSubs() {
     var b = q('#lm-base', bg).value;
     var subs = subjOptsFor(b);
     q('#lm-sub', bg).innerHTML = optionsHtml(subs.map(function (s) { return { value: s, label: s }; }), subs[0] || '');
-    var secs = L.classes.filter(function (c) { return clsBase(c) === b; });
-    q('#lm-sec', bg).innerHTML = optionsHtml(secs.map(function (c) { return { value: c.id, label: c.section || '(no section)' }; }), secs[0] ? secs[0].id : '');
     refreshChaps();
   }
   function refreshChaps() {
@@ -263,23 +335,57 @@ window.lpMasterOpenModal = async function (L, allChapters, allPlans, onDone) {
     var chs = chapOptsFor(b, s);
     q('#lm-ch', bg).innerHTML = optionsHtml(chs.map(function (c) { return { value: c, label: c }; }), chs[0] || '');
     renderDays();
+    renderSections();
   }
+
+  q('#lm-tab-1', bg).onclick = function () {
+    q('#lm-pane-1', bg).style.display = ''; q('#lm-pane-2', bg).style.display = 'none';
+    this.className = 'btn small'; q('#lm-tab-2', bg).className = 'btn small ghost';
+  };
+  q('#lm-tab-2', bg).onclick = function () {
+    q('#lm-pane-1', bg).style.display = 'none'; q('#lm-pane-2', bg).style.display = '';
+    this.className = 'btn small'; q('#lm-tab-1', bg).className = 'btn small ghost';
+    renderSections();
+  };
+  q('#lm-sec-all', bg).onchange = function () {
+    var on = this.checked;
+    qa('.lm-sec-chk', bg).forEach(function (c) { c.checked = on; });
+  };
 
   q('#lm-base', bg).onchange = refreshSubs;
   q('#lm-sub', bg).onchange = refreshChaps;
-  q('#lm-ch', bg).onchange = renderDays;
+  q('#lm-ch', bg).onchange = function () { renderDays(); renderSections(); };
   refreshSubs();
 
-  q('#lm-add-day', bg).onclick = function () {
-    var k = curKey();
-    var topic = prompt('Day ' + ((master[k] || []).length + 1) + ' Topic:', '');
-    if (!topic || !topic.trim()) return;
-    var cw = prompt('Class Work (CW) — optional:', '') || '';
-    var hw = prompt('Home Work (HW) — optional:', '') || '';
-    if (!master[k]) master[k] = [];
-    master[k].push({ topic: topic.trim(), cw: cw.trim(), hw: hw.trim() });
-    lpMasterSave(master);
-    renderDays();
+  q('#lm-add-day', bg).onclick = function () { openDayEditor(-1); };
+  q('#lm-smp-json', bg).onclick = function () {
+    var blob = new Blob([sampleJson], { type: 'application/json' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'master-lesson-plan-sample.json';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 200);
+  };
+  q('#lm-imp-json', bg).onchange = function () {
+    var f = this.files && this.files[0]; this.value = '';
+    if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      try {
+        var arr = JSON.parse(String(rd.result || ''));
+        if (!Array.isArray(arr) || !arr.length) throw new Error('JSON must be a non-empty array.');
+        var k = curKey();
+        master[k] = arr.map(function (d) {
+          return {
+            topic: String(d.topic || ''), outcomes: String(d.outcomes || ''), success_criteria: String(d.success_criteria || ''),
+            starter: String(d.starter || ''), main_flow: String(d.main_flow || ''), group_work: String(d.group_work || ''),
+            wrapup: String(d.wrapup || ''), materials: String(d.materials || ''), differentiation: String(d.differentiation || ''),
+            cw: String(d.cw || ''), hw: String(d.hw || '')
+          };
+        });
+        lpMasterSave(master);
+        renderDays();
+        showToast('Imported ' + arr.length + ' master day(s).', 'success');
+      } catch (e) { showToast('Import failed: ' + (e.message || e), 'error'); }
+    };
+    rd.readAsText(f);
   };
 
   q('#lm-pull', bg).onclick = function () {
@@ -307,51 +413,75 @@ window.lpMasterOpenModal = async function (L, allChapters, allPlans, onDone) {
     showToast('Pulled ' + pulled.length + ' day(s) into Master Plan.');
   };
 
-  q('#lm-apply', bg).onclick = async function () {
+  q('#lm-apply-sel', bg).onclick = async function () {
     var days = master[curKey()] || [];
-    if (!days.length) { showToast('Add master days first.', 'warning'); return; }
-    var secClsId = q('#lm-sec', bg).value;
-    var startStr = q('#lm-start', bg).value;
-    if (!secClsId || !startStr) { showToast('Pick a section and start date.', 'warning'); return; }
+    if (!days.length) { showToast('Add master days in Tab 1 first.', 'warning'); return; }
     var subName = q('#lm-sub', bg).value, chTitle = q('#lm-ch', bg).value;
-    var subObj = L.subjects.find(function (s) { return s.class_id === secClsId && String(s.name).toLowerCase() === subName.toLowerCase(); });
-    var chObj = allChapters.find(function (ch) {
-      return ch.class_id === secClsId && String(ch.title).toLowerCase() === chTitle.toLowerCase();
+    var pickedRows = qa('#lm-sec-tbody tr', bg).filter(function (tr) {
+      var c = q('.lm-sec-chk', tr); return c && c.checked;
     });
-    if (!chObj) {
-      chObj = await insertRow('chapters', {
-        class_id: secClsId, subject_id: subObj ? subObj.id : null, title: chTitle, order_no: 0, start_date: startStr, end_date: '', status: 'planned'
+    if (!pickedRows.length) { showToast('Select at least one section.', 'warning'); return; }
+
+    for (var ri = 0; ri < pickedRows.length; ri++) {
+      var tr = pickedRows[ri];
+      var secClsId = tr.dataset.cid;
+      var startStr = (q('.lm-sec-start', tr) || {}).value || ymd();
+      var subObj = L.subjects.find(function (s) { return s.class_id === secClsId && String(s.name).toLowerCase() === subName.toLowerCase(); });
+      var chObj = allChapters.find(function (ch) {
+        return ch.class_id === secClsId && String(ch.title).toLowerCase() === chTitle.toLowerCase();
       });
-    } else {
-      await updateRow('chapters', chObj.id, { start_date: startStr });
+      if (!chObj) {
+        chObj = await insertRow('chapters', {
+          class_id: secClsId, subject_id: subObj ? subObj.id : null, title: chTitle, order_no: 0, start_date: startStr, end_date: '', status: 'planned'
+        });
+      } else {
+        await updateRow('chapters', chObj.id, { start_date: startStr });
+      }
+      var rtRows = allRt.filter(function (rt) { return rt.class_id === secClsId && (!subObj || !rt.subject_id || rt.subject_id === subObj.id); });
+      var allowed = {};
+      rtRows.forEach(function (rt) { if (rt.day) allowed[String(rt.day).trim().toLowerCase()] = true; });
+      var hasRt = Object.keys(allowed).length > 0;
+
+      await deleteWhere('lesson_plans', function (p) { return p.chapter_id === chObj.id; });
+      var cur = new Date(startStr + 'T00:00:00');
+      for (var i = 0; i < days.length; i++) {
+        var dt = lpNextValidDate(cur, allowed, hasRt);
+        var d = days[i];
+        await insertRow('lesson_plans', {
+          class_id: secClsId, subject_id: subObj ? subObj.id : null, chapter_id: chObj.id,
+          day_no: i + 1, period: 0, date: dt,
+          topic: d.topic || '', outcomes: d.outcomes || '', success_criteria: d.success_criteria || '',
+          starter: d.starter || '', main_flow: d.main_flow || '', group_work: d.group_work || '',
+          wrapup: d.wrapup || '', materials: d.materials || '', differentiation: d.differentiation || '',
+          cw: d.cw || '', hw: d.hw || '', done: false
+        });
+        cur = new Date(dt + 'T00:00:00');
+        cur.setDate(cur.getDate() + 1);
+      }
     }
+    showToast('Scheduled ' + days.length + ' day(s) across ' + pickedRows.length + ' section(s)!', 'success');
+    renderSections();
+    if (onDone) onDone();
+  };
 
-    var allRt = [];
-    try { allRt = await allCached('routine'); } catch (e) { allRt = []; }
-    var rtRows = allRt.filter(function (rt) { return rt.class_id === secClsId && (!subObj || !rt.subject_id || rt.subject_id === subObj.id); });
-    var allowed = {};
-    rtRows.forEach(function (rt) { if (rt.day) allowed[String(rt.day).trim().toLowerCase()] = true; });
-    var hasRt = Object.keys(allowed).length > 0;
-
-    /* Remove old scheduled rows for this section+chapter only, then insert fresh */
-    await deleteWhere('lesson_plans', function (p) { return p.chapter_id === chObj.id; });
-
-    var cur = new Date(startStr + 'T00:00:00');
-    for (var i = 0; i < days.length; i++) {
-      var dt = lpNextValidDate(cur, allowed, hasRt);
-      var d = days[i];
-      await insertRow('lesson_plans', {
-        class_id: secClsId, subject_id: subObj ? subObj.id : null, chapter_id: chObj.id,
-        day_no: i + 1, period: 0, date: dt,
-        topic: d.topic || '', outcomes: d.outcomes || '', success_criteria: d.success_criteria || '',
-        starter: d.starter || '', main_flow: d.main_flow || '', group_work: d.group_work || '',
-        wrapup: d.wrapup || '', materials: d.materials || '', differentiation: d.differentiation || '',
-        cw: d.cw || '', hw: d.hw || '', done: false
+  q('#lm-clear-sel', bg).onclick = async function () {
+    var chTitle = q('#lm-ch', bg).value;
+    var pickedRows = qa('#lm-sec-tbody tr', bg).filter(function (tr) {
+      var c = q('.lm-sec-chk', tr); return c && c.checked;
+    });
+    if (!pickedRows.length) { showToast('Select at least one section to clear.', 'warning'); return; }
+    if (!confirm('Clear all scheduled lesson days of "' + chTitle + '" from ' + pickedRows.length + ' section(s)? (Master Plan is NOT affected.)')) return;
+    for (var ri = 0; ri < pickedRows.length; ri++) {
+      var secClsId = pickedRows[ri].dataset.cid;
+      var chObj = allChapters.find(function (ch) {
+        return ch.class_id === secClsId && String(ch.title).toLowerCase() === chTitle.toLowerCase();
       });
-      cur = new Date(dt + 'T00:00:00');
-      cur.setDate(cur.getDate() + 1);
+      if (chObj) {
+        await deleteWhere('lesson_plans', function (p) { return p.chapter_id === chObj.id; });
+      }
     }
-    showToast('Applied ' + days.length + ' day(s) to ' + clsName(L.classById[secClsId]) + ' (skipping off-days)!', 'success');
+    showToast('Cleared section plan(s). Master Plan kept intact.');
+    renderSections();
     if (onDone) onDone();
   };
 };

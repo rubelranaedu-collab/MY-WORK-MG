@@ -258,38 +258,106 @@ function ntSortNewest(rows) {
   });
 }
 
-function ntNoticeFields() {
-  return [
-    { name: 'title', label: 'Headline', type: 'text' },
-    { name: 'date', label: 'Date', type: 'date' },
-    { name: 'detail', label: 'Body', type: 'textarea' }
-  ];
+function ntParseMeta(raw) {
+  var s = String(raw || '');
+  var out = { tag: '', deadline: '', body: s };
+  var m = s.match(/^\[NT:([^\]]*)\]\n?([\s\S]*)$/);
+  if (m) {
+    m[1].split('|').forEach(function (part) {
+      var kv = part.split('=');
+      if (kv[0] === 'tag') out.tag = kv[1] || '';
+      if (kv[0] === 'dl') out.deadline = kv[1] || '';
+    });
+    out.body = m[2] || '';
+  }
+  return out;
+}
+function ntPackMeta(tag, deadline, body) {
+  var parts = [];
+  if (tag) parts.push('tag=' + tag);
+  if (deadline) parts.push('dl=' + deadline);
+  return (parts.length ? '[NT:' + parts.join('|') + ']\n' : '') + String(body || '');
+}
+function ntFormatBody(raw) {
+  var clean = ntParseMeta(raw).body;
+  var safe = esc(clean);
+  safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  safe = safe.replace(/==([^=]+)==/g, '<mark style="background:#fef08a;padding:0 3px;border-radius:3px">$1</mark>');
+  return safe.replace(/\n/g, '<br>');
 }
 
-/* Add (row=null) or edit an existing notice. modal() re-renders the current
-   screen on success, so the change shows up immediately. */
 function ntOpenNoticeModal(row) {
-  var fields = ntNoticeFields();
-  var initial = row ? Object.assign({}, row) : { date: ymd() };
-  modal(row ? 'Edit notice' : 'New notice', formHtml(fields, initial), async function (bg) {
-    var v = readForm(bg, fields);
-    if (!v.title) throw new Error('Please enter a headline.');
-    var date = v.date || ymd();
+  var meta = row ? ntParseMeta(row.detail) : { tag: '', deadline: '', body: '' };
+  var bodyHtml = '<div class="field"><label>Headline *</label><input name="nt-title" type="text" value="' + esc(row ? row.title : '') + '"></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' +
+      '<div class="field"><label>Date</label><input name="nt-date" type="date" value="' + esc(row ? (row.date || ymd()) : ymd()) + '"></div>' +
+      '<div class="field"><label>Deadline (auto-archive after)</label><input name="nt-dl" type="date" value="' + esc(meta.deadline || '') + '"></div>' +
+      '<div class="field"><label>Tag</label>' + selectHtml('nt-tag', [
+        { value: '', label: 'Normal' },
+        { value: 'urgent', label: 'Urgent' },
+        { value: 'guardian', label: 'Guardian Only' }
+      ], meta.tag || '') + '</div>' +
+    '</div>' +
+    '<div class="field"><label>Body</label>' +
+      '<div class="chip-row" style="margin-bottom:6px">' +
+        '<button type="button" class="btn small ghost" id="nt-btn-b"><b>B</b> Bold</button>' +
+        '<button type="button" class="btn small ghost" id="nt-btn-ub">Unbold</button>' +
+        '<button type="button" class="btn small ghost" id="nt-btn-hl" style="background:#fef08a">Highlight</button>' +
+      '</div>' +
+      '<textarea id="nt-body-ta" name="nt-detail" rows="6">' + esc(meta.body) + '</textarea>' +
+    '</div>';
+
+  var bg = modal(row ? 'Edit notice' : 'New notice', bodyHtml, async function (b) {
+    var title = q('[name="nt-title"]', b).value.trim();
+    if (!title) throw new Error('Please enter a headline.');
+    var date = q('[name="nt-date"]', b).value || ymd();
+    var dl = q('[name="nt-dl"]', b).value || '';
+    var tag = q('[name="nt-tag"]', b).value || '';
+    var detail = ntPackMeta(tag, dl, q('[name="nt-detail"]', b).value);
     if (row) {
-      await updateRow('tasks', row.id, { title: v.title, date: date, detail: v.detail });
+      await updateRow('tasks', row.id, { title: title, date: date, detail: detail });
     } else {
-      await insertRow('tasks', { date: date, title: v.title, kind: 'notice', detail: v.detail, done: false });
+      await insertRow('tasks', { date: date, title: title, kind: 'notice', detail: detail, done: false });
     }
   }, row ? 'Save' : 'Add');
+
+  function wrapSel(prefix, suffix) {
+    var ta = q('#nt-body-ta', bg);
+    if (!ta) return;
+    var s = ta.selectionStart, e = ta.selectionEnd, val = ta.value;
+    var sel = val.slice(s, e) || 'text';
+    ta.value = val.slice(0, s) + prefix + sel + suffix + val.slice(e);
+    ta.focus();
+  }
+  q('#nt-btn-b', bg).onclick = function () { wrapSel('**', '**'); };
+  q('#nt-btn-hl', bg).onclick = function () { wrapSel('==', '=='); };
+  q('#nt-btn-ub', bg).onclick = function () {
+    var ta = q('#nt-body-ta', bg);
+    if (!ta) return;
+    var s = ta.selectionStart, e = ta.selectionEnd, val = ta.value;
+    if (s === e) { ta.value = val.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/==([^=]+)==/g, '$1'); return; }
+    var sel = val.slice(s, e).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/==([^=]+)==/g, '$1');
+    ta.value = val.slice(0, s) + sel + val.slice(e);
+  };
 }
 
-function ntNoticeRowHtml(n, archived) {
+function ntNoticeRowHtml(n, archived, isLatest) {
   var d = n.date || '';
-  return '<div class="list-row" style="display:block">' +
-    '<b>' + esc(n.title) + '</b> ' + chip(archived ? 'Archived' : 'On the board', archived ? 'gray' : 'blue') +
-    '<div class="muted" style="font-size:12px">' + esc(d ? dayName(d) + ' · ' + d : 'No date') + '</div>' +
-    (n.detail ? '<div style="margin-top:4px">' + esc(n.detail) + '</div>' : '') +
-    '<div class="chip-row" style="margin-top:6px">' +
+  var meta = ntParseMeta(n.detail);
+  var borderCol = archived ? '#cbd5e1' : (meta.tag === 'urgent' ? '#dc2626' : (meta.tag === 'guardian' ? '#2563eb' : '#0e6f4a'));
+  var badges = (isLatest && !archived ? chip('Latest', 'green') + ' ' : '') +
+    (meta.tag === 'urgent' ? chip('Urgent', 'red') + ' ' : '') +
+    (meta.tag === 'guardian' ? chip('Guardian Only', 'blue') + ' ' : '') +
+    (meta.deadline ? chip('Deadline: ' + meta.deadline, meta.deadline < ymd() ? 'red' : 'amber') + ' ' : '') +
+    (archived ? chip('Archived', 'gray') : '');
+  return '<div class="list-row" style="display:block;border-left:4px solid ' + borderCol + ';padding:10px 12px;margin-bottom:8px;background:#fff;border-radius:6px;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">' +
+      '<b style="font-size:14.5px">' + esc(n.title) + '</b>' +
+      '<span class="chip-row">' + badges + '</span>' +
+    '</div>' +
+    '<div class="muted" style="font-size:12px;margin-top:2px">' + esc(d ? dayName(d) + ' · ' + d : 'No date') + '</div>' +
+    (meta.body ? '<div style="margin-top:6px;line-height:1.55">' + ntFormatBody(n.detail) + '</div>' : '') +
+    '<div class="chip-row" style="margin-top:8px">' +
     '<button class="btn small ghost" data-ntedit="' + esc(n.id) + '">Edit</button>' +
     (archived
       ? '<button class="btn small ghost" data-ntrestore="' + esc(n.id) + '">Restore</button>' +
@@ -303,18 +371,22 @@ function ntNoticeRowHtml(n, archived) {
 async function renderNotices(holder) {
   ntBindNoticeHandlersOnce();
 
+  var today = ymd();
   var tasks = await allCached('tasks');
   var notices = tasks.filter(function (t) { return t.kind === 'notice'; });
-  var live = ntSortNewest(notices.filter(function (t) { return !t.done; }));
-  var archived = ntSortNewest(notices.filter(function (t) { return !!t.done; }));
+  function isExpired(t) {
+    var dl = ntParseMeta(t.detail).deadline;
+    return !!dl && dl < today;
+  }
+  var live = ntSortNewest(notices.filter(function (t) { return !t.done && !isExpired(t); }));
+  var archived = ntSortNewest(notices.filter(function (t) { return !!t.done || isExpired(t); }));
 
-  var today = ymd();
   var html = page('Notice board', today + ' · ' + dayName(today),
     '<button class="btn" data-ntadd>+ New notice</button>');
 
   html += card('On the board (' + live.length + ')',
     live.length
-      ? live.map(function (n) { return ntNoticeRowHtml(n, false); }).join('')
+      ? live.map(function (n, idx) { return ntNoticeRowHtml(n, false, idx === 0); }).join('')
       : emptyState('The board is empty. Press “+ New notice” to put your first notice up.'));
 
   if (archived.length) {
@@ -331,9 +403,11 @@ async function renderNotices(holder) {
 async function latestNotices(limit) {
   limit = (typeof limit === 'number' && limit > 0) ? limit : 5;
   try {
+    var today = ymd();
     var rows = await allCached('tasks');
     return ntSortNewest(rows.filter(function (t) {
-      return t.kind === 'notice' && !t.done;
+      var dl = ntParseMeta(t.detail).deadline;
+      return t.kind === 'notice' && !t.done && (!dl || dl >= today);
     })).slice(0, limit).map(function (t) {
       return { id: t.id, title: t.title, detail: t.detail || '', date: t.date || '' };
     });
