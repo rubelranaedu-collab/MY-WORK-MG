@@ -20,16 +20,196 @@ function lmLoad(name, fallback) {
 }
 function lmSave(name, val) {
   try { localStorage.setItem(lmKey(name), JSON.stringify(val)); } catch (e) {}
-  try { if (typeof updateSetting === 'function') updateSetting(lmKey(name), JSON.stringify(val)); } catch (e) {}
+  try { if (typeof settingSet === 'function') settingSet(lmKey(name), JSON.stringify(val)); } catch (e) {}
+}
+async function lmLoadAsync(name, fallback) {
+  try {
+    if (typeof settingGet === 'function') {
+      var raw = await settingGet(lmKey(name));
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        try { localStorage.setItem(lmKey(name), raw); } catch (e) {}
+        return parsed;
+      }
+    }
+  } catch (e) {}
+  return lmLoad(name, fallback);
 }
 
-screen('calendar', { title: 'Academic Calendar', render: function (holder) {
-  holder.innerHTML = page('Academic Calendar', 'Events, holidays & off-days (auto-skipped by Lesson Plans)',
-    '<button class="btn" data-act="open-cal">Open Academic Calendar</button>');
-  var b = q('[data-act="open-cal"]', holder);
-  if (b) b.onclick = function () { window.acadCalOpenModal(); };
-  window.acadCalOpenModal();
-} });
+screen('calendar', { title: 'Academic Calendar', render: renderAcademicCalendarScreen });
+
+async function renderAcademicCalendarScreen(holder) {
+  var list = await lmLoadAsync('acad_calendar', []);
+  if (!Array.isArray(list)) list = [];
+  var sess = lmCurSession();
+  var offCount = list.filter(function (x) { return x.off !== false; }).length;
+  var evCount = list.length - offCount;
+
+  var html = page('Academic Calendar', 'Session ' + sess + ' · Events, holidays & off-days (auto-skipped by Lesson Plans)',
+    '<button class="btn" data-act="cal-add">+ Add event</button> ' +
+    '<button class="btn ghost" data-act="cal-import">Import JSON</button> ' +
+    '<button class="btn ghost" data-act="cal-print">Print</button> ' +
+    (list.length ? '<button class="btn danger" data-act="cal-clear">Clear all</button>' : ''));
+
+  html += '<div class="stats" style="margin-bottom:12px">' +
+    statTile(list.length, 'Total entries', 'blue') +
+    statTile(offCount, 'Off-days', 'red') +
+    statTile(evCount, 'Events', 'green') +
+  '</div>';
+
+  if (!list.length) {
+    html += card('Academic Calendar', emptyState('No academic calendar events or off-days for Session ' + sess + ' yet. Click “+ Add event” or “Import JSON”.'));
+  } else {
+    var rowsHtml = list.map(function (ev, idx) {
+      var from = ev.from || ev.date || '';
+      var to = ev.to || from;
+      return '<tr>' +
+        '<td style="text-align:center">' + (idx + 1) + '</td>' +
+        '<td><b>' + esc(ev.title || '') + '</b></td>' +
+        '<td>' + esc(from) + (from ? ' <span class="muted" style="font-size:11px">(' + esc(dayName(from).slice(0, 3)) + ')</span>' : '') + '</td>' +
+        '<td>' + esc(to) + (to ? ' <span class="muted" style="font-size:11px">(' + esc(dayName(to).slice(0, 3)) + ')</span>' : '') + '</td>' +
+        '<td style="text-align:center">' + (ev.off !== false ? chip('Off-day', 'red') : chip('Event', 'blue')) + '</td>' +
+        '<td style="white-space:nowrap;text-align:right">' +
+          '<button type="button" class="btn small ghost" data-cal-edit="' + idx + '">Edit</button> ' +
+          '<button type="button" class="btn small danger" data-cal-del="' + idx + '">Delete</button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+    html += card('Calendar Entries (' + list.length + ')',
+      '<div class="tablewrap"><table class="table" style="font-size:13px">' +
+        '<thead><tr><th style="width:44px;text-align:center">SL</th><th>Event / Holiday</th><th>From</th><th>To</th><th style="text-align:center">Type</th><th></th></tr></thead>' +
+        '<tbody>' + rowsHtml + '</tbody>' +
+      '</table></div>');
+  }
+
+  holder.innerHTML = html;
+
+  function openCalItemModal(idx) {
+    var isEdit = idx >= 0;
+    var ev = isEdit ? list[idx] : { title: '', from: ymd(), to: ymd(), off: true };
+    var body = '<div class="field"><label>Event / Holiday name *</label><input name="ci-title" type="text" value="' + esc(ev.title || '') + '" placeholder="e.g. Eid Vacation"></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+        '<div class="field"><label>From date *</label><input name="ci-from" type="date" value="' + esc(ev.from || ev.date || ymd()) + '"></div>' +
+        '<div class="field"><label>To date</label><input name="ci-to" type="date" value="' + esc(ev.to || ev.from || ev.date || ymd()) + '"></div>' +
+      '</div>' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:6px"><input type="checkbox" name="ci-off"' + (ev.off !== false ? ' checked' : '') + '> Off-day (skip in Lesson Plans)</label>';
+    modal(isEdit ? 'Edit Calendar Event' : 'Add Calendar Event', body, async function (bg) {
+      var title = q('[name="ci-title"]', bg).value.trim();
+      var from = q('[name="ci-from"]', bg).value;
+      var to = q('[name="ci-to"]', bg).value || from;
+      var off = q('[name="ci-off"]', bg).checked;
+      if (!title || !from) throw new Error('Enter event name and start date.');
+      if (to < from) to = from;
+      var item = { sl: isEdit ? (idx + 1) : (list.length + 1), title: title, from: from, to: to, off: off };
+      if (isEdit) list[idx] = item; else list.push(item);
+      acadCalSave(list);
+      showToast(isEdit ? 'Event updated.' : 'Event added.');
+      await renderAcademicCalendarScreen(holder);
+    }, isEdit ? 'Save' : 'Add');
+  }
+
+  var addBtn = q('[data-act="cal-add"]', holder);
+  if (addBtn) addBtn.onclick = function () { openCalItemModal(-1); };
+
+  qa('[data-cal-edit]', holder).forEach(function (b) {
+    b.onclick = function () { openCalItemModal(Number(b.dataset.calEdit)); };
+  });
+  qa('[data-cal-del]', holder).forEach(function (b) {
+    b.onclick = function () {
+      var i = Number(b.dataset.calDel);
+      confirmBox('Delete "' + (list[i] && list[i].title || 'this event') + '"?', async function () {
+        list.splice(i, 1);
+        acadCalSave(list);
+        showToast('Event deleted.');
+        await renderAcademicCalendarScreen(holder);
+      });
+    };
+  });
+
+  var clrBtn = q('[data-act="cal-clear"]', holder);
+  if (clrBtn) clrBtn.onclick = function () {
+    confirmBox('Clear ALL ' + list.length + ' calendar entries for Session ' + sess + '?', async function () {
+      list = [];
+      acadCalSave(list);
+      showToast('Academic Calendar cleared.');
+      await renderAcademicCalendarScreen(holder);
+    });
+  };
+
+  var impBtn = q('[data-act="cal-import"]', holder);
+  if (impBtn) impBtn.onclick = function () {
+    var sample = JSON.stringify([
+      { sl: 1, title: 'Winter Vacation', from: '2026-12-20', to: '2026-12-26', off: true },
+      { sl: 2, title: 'Annual Sports Day', from: '2027-01-15', to: '2027-01-15', off: true },
+      { sl: 3, title: 'Science Fair', from: '2027-02-10', to: '2027-02-10', off: false }
+    ], null, 2);
+    var body = '<p class="muted" style="margin-top:0;font-size:13px">Import an Academic Calendar JSON array. Each item needs <code>title</code>, <code>from</code>, <code>to</code>, and <code>off</code> (true/false).</p>' +
+      '<div class="chip-row" style="margin-bottom:8px"><button type="button" class="btn small ghost" id="ci-smp">Download Sample JSON</button></div>' +
+      '<div class="field"><label>Choose JSON file</label><input type="file" id="ci-file" accept=".json"></div>' +
+      '<div class="field"><label>Or paste JSON</label><textarea id="ci-txt" rows="6" placeholder=\'' + esc(sample) + '\'></textarea></div>' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="ci-rep" checked> Clear previous calendar data before importing</label>';
+    var bg = modal('Import Academic Calendar (JSON)', body, async function (m) {
+      var raw = q('#ci-txt', m).value.trim();
+      if (!raw) throw new Error('Choose a JSON file or paste JSON first.');
+      var arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) throw new Error('JSON must be an array.');
+      var nextList = q('#ci-rep', m).checked ? [] : list.slice();
+      var added = 0;
+      arr.forEach(function (x) {
+        if (!x.title || !(x.from || x.date)) return;
+        nextList.push({
+          sl: nextList.length + 1,
+          title: String(x.title),
+          from: String(x.from || x.date),
+          to: String(x.to || x.from || x.date),
+          off: x.off !== false
+        });
+        added++;
+      });
+      if (!added) throw new Error('No valid events found in JSON.');
+      list = nextList;
+      acadCalSave(list);
+      showToast('Imported ' + added + ' calendar event(s) and synced to cloud.', 'success');
+      await renderAcademicCalendarScreen(holder);
+    }, 'Import & Save');
+    q('#ci-smp', bg).onclick = function () {
+      var blob = new Blob([sample], { type: 'application/json' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'academic-calendar-sample.json';
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 200);
+    };
+    q('#ci-file', bg).onchange = function () {
+      var f = this.files && this.files[0];
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { q('#ci-txt', bg).value = String(rd.result || ''); };
+      rd.readAsText(f);
+    };
+  };
+
+  var prBtn = q('[data-act="cal-print"]', holder);
+  if (prBtn) prBtn.onclick = async function () {
+    var school = null;
+    try { school = await getSchool(); } catch (e) {}
+    var schName = (typeof schoolName === 'function' && school) ? schoolName(school) : 'AFSCM Ideal School';
+    var w = window.open('', '_blank');
+    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Academic Calendar — ' + esc(sess) + '</title>' +
+      '<style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;color:#111;margin:0;padding:12px}' +
+      'h1{margin:0;font-size:19px;color:#0e6f4a;text-align:center;border-bottom:3px double #0e6f4a;padding-bottom:6px}' +
+      '.sub{text-align:center;font-size:12px;color:#444;margin:6px 0 12px}' +
+      'table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #888;padding:5px 7px}th{background:#ecfdf5;color:#064e3b}</style></head><body>' +
+      '<h1>' + esc(schName) + '</h1>' +
+      '<div class="sub"><b>Academic Calendar</b> · Session ' + esc(sess) + ' · ' + list.length + ' entries</div>' +
+      '<table><thead><tr><th style="width:40px">SL</th><th>Event / Holiday</th><th>From</th><th>To</th><th>Type</th></tr></thead><tbody>' +
+      list.map(function (ev, i) {
+        return '<tr><td style="text-align:center">' + (i + 1) + '</td><td><b>' + esc(ev.title || '') + '</b></td>' +
+          '<td>' + esc(ev.from || ev.date || '') + '</td><td>' + esc(ev.to || ev.from || ev.date || '') + '</td>' +
+          '<td style="text-align:center">' + (ev.off !== false ? 'Off-day' : 'Event') + '</td></tr>';
+      }).join('') +
+      '</tbody></table></body></html>');
+    w.document.close(); w.focus();
+    setTimeout(function () { try { w.print(); } catch (e) {} }, 250);
+  };
+}
 
 /* ==================== 1. GLOBAL ACADEMIC CALENDAR ==================== */
 function acadCalLoad() { return lmLoad('acad_calendar', []); }

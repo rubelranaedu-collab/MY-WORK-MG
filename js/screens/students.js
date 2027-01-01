@@ -69,18 +69,19 @@ function stuShowRows(rows, show) {
    of his edit instead of losing the whole form. */
 function stuHasPhoto(s) { return /^data:image\//.test(String((s || {}).photo || '')); }
 
-function stuLocalPhotoPath(s) {
+function stuLocalPhotoPath(s, ext) {
   var key = String((s && (s.roll || s.id)) || '').trim();
-  return key ? ('assets/students/' + encodeURIComponent(key) + '.jpeg') : '';
+  return key ? ('assets/students/' + encodeURIComponent(key) + '.' + (ext || 'jpeg')) : '';
 }
 
 function stuThumbHtml(s, size) {
   if (stuHasPhoto(s)) {
     return '<img class="stu-thumb" style="width:' + size + 'px;height:' + size + 'px;object-fit:cover;border-radius:50%" src="' + esc(s.photo) + '" alt="">';
   }
-  var localSrc = stuLocalPhotoPath(s);
-  if (localSrc) {
-    return '<img class="stu-thumb" style="width:' + size + 'px;height:' + size + 'px;object-fit:cover;border-radius:50%" src="' + esc(localSrc) + '" onerror="this.style.display=\'none\'" alt="">';
+  var j = stuLocalPhotoPath(s, 'jpeg');
+  var p = stuLocalPhotoPath(s, 'png');
+  if (j) {
+    return '<img class="stu-thumb" style="width:' + size + 'px;height:' + size + 'px;object-fit:cover;border-radius:50%" src="' + esc(j) + '" onerror="if(!this.dataset.png){this.dataset.png=1;this.src=\'' + esc(p) + '\';}else{this.style.display=\'none\';}" alt="">';
   }
   return '<span class="stu-thumb stu-thumb-none" style="width:' + size + 'px;height:' + size + 'px"></span>';
 }
@@ -596,6 +597,7 @@ async function renderStudentsScreen(holder, params) {
     ? 'My classes, class by class — switch to All classes for the whole school'
     : 'Everyone on the student list, class by class',
     '<button class="btn" data-act="add-stu">+ Add student</button>' +
+    '<button class="btn ghost" data-act="sync-stu-photos">Sync photos</button>' +
     '<button class="btn ghost" data-act="bulk-promote">Promote all</button>' +
     '<button class="btn ghost" data-act="add-cls">+ Add class</button>' +
     '<button class="btn ghost" data-act="my-holds">My classes</button>');
@@ -657,6 +659,39 @@ async function renderStudentsScreen(holder, params) {
   };
 
   q('[data-act="add-stu"]', holder).onclick = function () { openStudentForm(L, null); };
+  var syncPhBtn = q('[data-act="sync-stu-photos"]', holder);
+  if (syncPhBtn) syncPhBtn.onclick = function () {
+    var body = '<p class="muted" style="margin-top:0;font-size:13px">Select your local <b>assets/students/</b> folder (or any folder of student photos).<br>' +
+      '• Format: <b>.jpeg / .jpg / .png</b> (recommended <b>300×300 px</b>)<br>' +
+      '• Filename: <b>Roll or ID</b> (e.g. <code>202125.jpeg</code>)<br>' +
+      '• Each matched photo is automatically resized to <b>~20 KB</b> and saved to the database.</p>' +
+      '<input type="file" id="sp-folder-inp" webkitdirectory multiple accept="image/*">' +
+      '<div id="sp-folder-log" class="muted" style="margin-top:10px;font-size:12.5px"></div>';
+    var bg = modal('Sync Student Photos from Folder', body, function () {}, 'Close');
+    q('#sp-folder-inp', bg).onchange = async function () {
+      var files = Array.prototype.slice.call(this.files || []);
+      var logEl = q('#sp-folder-log', bg);
+      var byKey = {};
+      L.students.forEach(function (s) {
+        if (s.roll) byKey[String(s.roll).trim().toLowerCase()] = s;
+        if (s.id) byKey[String(s.id).trim().toLowerCase()] = s;
+      });
+      var ok = 0, skip = 0;
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        if (!/^image\//i.test(f.type || '')) continue;
+        var base = String(f.name || '').replace(/\.[^.]+$/, '').trim().toLowerCase();
+        var stu = byKey[base];
+        if (!stu) { skip++; continue; }
+        if (logEl) logEl.textContent = 'Resizing & uploading ' + (ok + 1) + ' (' + f.name + ')...';
+        var dataUrl = await shrinkImage(f, 260, 27000);
+        await updateRow('students', stu.id, { photo: dataUrl });
+        ok++;
+      }
+      if (logEl) logEl.innerHTML = '<b>Done!</b> Uploaded <b>' + ok + '</b> photo(s) (~20 KB each).' + (skip ? ' (' + skip + ' unmatched file(s) skipped.)' : '');
+      showToast('Synced ' + ok + ' student photo(s).');
+    };
+  };
   q('[data-act="bulk-promote"]', holder).onclick = function () { openBulkPromoteModal(L); };
   q('[data-act="add-cls"]', holder).onclick = function () {
     openClassQuickAdd(L, function (row) { go('students', { cls: row.id }); });
@@ -887,8 +922,9 @@ function stuChartSvg(points) {
   return s + '</svg>';
 }
 
-async function stuDoingCardHtml(L, stu, att) {
-  var clsLabel = clsName((L.classById || {})[stu.class_id]) || 'this class';
+async function stuDoingCardHtml(L, stu, att, profSess, profClassId) {
+  var useClsId = profClassId || stu.class_id;
+  var clsLabel = clsName((L.classById || {})[useClsId]) || 'this class';
   // one chart point per exam this student actually has marks for, oldest first
   var examIds = {};
   L.marks.forEach(function (m) { if (m.student_id === stu.id) examIds[m.exam_id || '_'] = 1; });
@@ -896,6 +932,7 @@ async function stuDoingCardHtml(L, stu, att) {
   Object.keys(examIds).forEach(function (examId) {
     var ex = L.examById[examId];
     if (!ex) return;
+    if (typeof rowMatchesSession === 'function' && !rowMatchesSession({ session: ex.session, date: ex.exam_date }, profSess)) return;
     var t = stuExamTotals(L, stu.id, ex.id);
     if (!t || t.pct === null) return;
     points.push({
@@ -908,12 +945,17 @@ async function stuDoingCardHtml(L, stu, att) {
       String((a.exam || {}).name || '').localeCompare(String((b.exam || {}).name || ''));
   });
 
-  var cwEntries = (await allCached('cwhw')).filter(function (e) { return e.class_id === stu.class_id; });
+  var cwEntries = (await allCached('cwhw')).filter(function (e) {
+    return e.class_id === useClsId &&
+      (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: e.session, date: e.given_date }, profSess));
+  });
   var cwMine = (await allCached('cwhw_status')).filter(function (x) { return x.student_id === stu.id; });
   var cw = stuCwhwCounts(cwEntries, cwMine);
 
-  var ctrRows = (await allCached('ctr')).filter(function (r) { return r.class_id === stu.class_id; })
-    .sort(function (a, b) { return String(b.week_start || '').localeCompare(String(a.week_start || '')); });
+  var ctrRows = (await allCached('ctr')).filter(function (r) {
+    return r.class_id === useClsId &&
+      (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: r.session, date: r.week_start }, profSess));
+  }).sort(function (a, b) { return String(b.week_start || '').localeCompare(String(a.week_start || '')); });
   var ctrLatest = ctrRows[0] || null;
 
   var last = points.length ? points[points.length - 1] : null;
@@ -1031,15 +1073,44 @@ async function renderStudentProfileScreen(holder, params) {
     return;
   }
 
-  var cls = L.classById[stu.class_id] || {};
-  var att = await attendanceSummary(stu.id);
+  // Resolve student's class for the selected Report Year (e.g. 2026 -> EIGHT, 2027 -> NINE)
+  var profClassId = stu.class_id;
+  if (profSess && profSess !== 'all' && String(stu.session || '').trim() !== profSess) {
+    var ctForSess = (await chapterTestsForStudent(stu.id)).filter(function (r) {
+      return typeof rowMatchesSession !== 'function' || rowMatchesSession(r.test, profSess);
+    });
+    if (ctForSess.length && ctForSess[0].test && ctForSess[0].test.class_id) {
+      profClassId = ctForSess[0].test.class_id;
+    } else {
+      var allMarksSess = await allCached('marks');
+      var myMark = allMarksSess.find(function (m) {
+        if (m.student_id !== stu.id) return false;
+        var ex = L.examById[m.exam_id];
+        return ex && (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: ex.session, date: ex.exam_date }, profSess));
+      });
+      if (myMark && L.examById[myMark.exam_id]) profClassId = L.examById[myMark.exam_id].class_id;
+    }
+  }
+
+  var cls = L.classById[profClassId] || {};
+  var attAll = (await allCached('attendance')).filter(function (a) {
+    return a.student_id === stu.id &&
+      (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: a.session, date: a.date }, profSess));
+  });
+  var att = {
+    total: attAll.length,
+    present: attAll.filter(function (a) { return a.status === 'present'; }).length,
+    late: attAll.filter(function (a) { return a.status === 'late'; }).length,
+    absent: attAll.filter(function (a) { return a.status === 'absent'; }).length
+  };
+  att.rate = att.total ? Math.round(((att.present + att.late) / att.total) * 100) : 0;
 
   // header card: picture block on the left, plain facts on the right
   html += card(stu.name, '<div class="stp-head">' + stuPhotoBlockHtml(stu) +
     '<div class="stp-head-rows"><div class="list-row-wrap">' +
     '<div class="list-row"><span>Class</span><span>' + esc(clsName(cls) || '—') + '</span></div>' +
     '<div class="list-row"><span>Roll</span><span>' + esc(stu.roll || '—') + '</span></div>' +
-    '<div class="list-row"><span>Session</span><span>' + esc(stu.session || '—') + '</span></div>' +
+    '<div class="list-row"><span>Session</span><span>' + esc((profSess && profSess !== 'all') ? profSess : (stu.session || '—')) + '</span></div>' +
     '<div class="list-row"><span>Gender</span><span>' + esc(stu.gender || '—') + '</span></div>' +
     '<div class="list-row"><span>Guardian phone</span><span>' + esc(stu.guardian_phone || '—') + '</span></div>' +
     '<div class="list-row"><span>Religion</span><span>' + esc(stu.religion || '—') + '</span></div>' +
@@ -1049,13 +1120,13 @@ async function renderStudentProfileScreen(holder, params) {
     '</div></div></div>');
 
   // how this student is doing: marks, CW/HW, attendance, class teacher report + SVG trend
-  html += await stuDoingCardHtml(L, stu, att);
+  html += await stuDoingCardHtml(L, stu, att, profSess, profClassId);
 
   // my private observations
   html += stuNotesCardHtml(stu);
 
   // (a) attendance summary + recent rows
-  var recentAtt = (await allCached('attendance')).filter(function (a) { return a.student_id === stu.id; })
+  var recentAtt = attAll.slice()
     .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 10);
   html += card('Attendance',
     '<div class="chip-row" style="margin-bottom:10px">' +
@@ -1167,9 +1238,9 @@ async function renderStudentProfileScreen(holder, params) {
     ], ctLines)
     : emptyState('No chapter test marks for ' + esc(stu.name) + ' yet. They appear here as soon as you enter them under Academics → Chapter test.'));
 
-  // (c) exam results — run examResults per exam of this class and pull this student's row
+  // (c) exam results — run examResults per exam of this session's class
   var classExams = L.exams.filter(function (e) {
-    return e.class_id === stu.class_id &&
+    return e.class_id === profClassId &&
       (typeof rowMatchesSession !== 'function' || rowMatchesSession({ session: e.session, date: e.exam_date }, profSess));
   }).sort(function (a, b) { return String(b.exam_date || '').localeCompare(String(a.exam_date || '')); });
   var examsHtml = '';
@@ -1224,9 +1295,11 @@ async function renderStudentProfileScreen(holder, params) {
   if (promoteBtn) promoteBtn.onclick = function () { openPromoteForm(L, stu); };
   var printBtn = q('[data-act="print-profile"]', holder);
   if (printBtn) printBtn.onclick = async function () {
-    var school = null;
+    var school = null, logo = window.__schoolLogo || '';
     try { school = await getSchool(); } catch (e) { school = null; }
-    printStudentProfile(stu, holder, profSess, school);
+    try { if (!logo && typeof getLogo === 'function') logo = await getLogo(); } catch (e) {}
+    if (!logo) logo = appBaseUrl() + 'assets/logo-mark.png';
+    printStudentProfile(stu, holder, profSess, school, logo);
   };
 
   // picture: pick -> shrinkImage (260 px, about 20 KB) -> save -> re-render with the size
@@ -1660,11 +1733,11 @@ async function renderCwhwEntryView(holder, L, entries, entry) {
 }
 
 /* ============ PRINT STUDENT PROFILE ============ */
-function printStudentProfile(stu, holder, profSess, school) {
+function printStudentProfile(stu, holder, profSess, school, logoUrl) {
   var base = appBaseUrl();
   var sessLbl = (!profSess || profSess === 'all') ? 'All years' : 'Session ' + profSess;
   var schName = (typeof schoolName === 'function' && school) ? schoolName(school) : 'AFSCM Ideal School';
-  var logo = window.__schoolLogo || '';
+  var logo = logoUrl || window.__schoolLogo || (base + 'assets/logo-mark.png');
   var w = window.open('', '_blank');
   var cards = qa('.card', holder);
   if (!cards.length) { alert('Nothing to print.'); return; }
@@ -1678,7 +1751,7 @@ function printStudentProfile(stu, holder, profSess, school) {
     '*{box-sizing:border-box}' +
     'body{background:#fff !important;padding:8px;margin:0;color:#111827;font-family:Inter,"Segoe UI",Arial,sans-serif;font-size:11px;line-height:1.35}' +
     '.pf-hdr{display:flex;align-items:center;gap:12px;border-bottom:3px double #0e6f4a;padding-bottom:6px;margin-bottom:10px}' +
-    '.pf-logo{width:48px;height:48px;border-radius:50%;object-fit:cover;border:1px solid #cbd5e1;flex:0 0 auto}' +
+    '.pf-logo{max-width:64px;max-height:54px;width:auto;height:auto;object-fit:contain;border-radius:4px;flex:0 0 auto}' +
     '.pf-hdr-txt{flex:1;min-width:0;text-align:center}' +
     '.pf-sch{font-size:17px;font-weight:800;color:#0e6f4a;text-transform:uppercase;letter-spacing:.02em;line-height:1.15}' +
     '.pf-hdr-txt h1{margin:2px 0 0;font-size:13.5px;color:#1f2937}' +
