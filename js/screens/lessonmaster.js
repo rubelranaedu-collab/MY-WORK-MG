@@ -389,10 +389,11 @@ window.lpMasterOpenModal = async function (L, allChapters, allPlans, onDone) {
     { day: 2, topic: 'Problem solving & applications', outcomes: 'Solve word problems', main_flow: 'Group work + board check', cw: 'Ex 1.2 Q1-2', hw: 'Revise Ex 1.1-1.2' }
   ], null, 2);
 
-  var body = '<div style="display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;margin-bottom:10px">' +
+  var body = '<div style="display:grid;grid-template-columns:1fr 1fr 1.2fr 1.2fr;gap:8px;margin-bottom:10px">' +
       '<div class="field" style="margin:0"><label>Class</label><select id="lm-base">' + optionsHtml(baseList.map(function (b) { return { value: b, label: b }; }), curBase) + '</select></div>' +
       '<div class="field" style="margin:0"><label>Subject</label><select id="lm-sub"></select></div>' +
       '<div class="field" style="margin:0"><label>Chapter</label><select id="lm-ch"></select></div>' +
+      '<div class="field" style="margin:0"><label>Sub-chapter</label><select id="lm-subch"></select></div>' +
     '</div>' +
     '<div class="chip-row" style="margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:8px">' +
       '<button type="button" class="btn small" id="lm-tab-1">1. Master Plan Days</button>' +
@@ -425,7 +426,8 @@ window.lpMasterOpenModal = async function (L, allChapters, allPlans, onDone) {
   var bg = modal('Master Lesson Plan (Global)', body, function () { if (onDone) onDone(); }, 'Close');
 
   function curKey() {
-    return (q('#lm-base', bg).value + '|' + q('#lm-sub', bg).value + '|' + q('#lm-ch', bg).value).toLowerCase();
+    var sc = q('#lm-subch', bg) ? q('#lm-subch', bg).value : '';
+    return (q('#lm-base', bg).value + '|' + q('#lm-sub', bg).value + '|' + q('#lm-ch', bg).value + (sc ? '|' + sc : '')).toLowerCase();
   }
 
   function openDayEditor(idx) {
@@ -510,12 +512,28 @@ window.lpMasterOpenModal = async function (L, allChapters, allPlans, onDone) {
     q('#lm-sub', bg).innerHTML = optionsHtml(subs.map(function (s) { return { value: s, label: s }; }), subs[0] || '');
     refreshChaps();
   }
+  function refreshSubChaps() {
+    var b = q('#lm-base', bg).value, s = q('#lm-sub', bg).value, chTitle = q('#lm-ch', bg).value;
+    var sylSubs = (lmLoad('syllabus_data', {}).subs) || {};
+    var matchCh = allChapters.find(function (ch) {
+      var c = L.classById[ch.class_id], sub = L.subjectById[ch.subject_id];
+      return c && clsBase(c) === b && sub && String(sub.name).toLowerCase() === s.toLowerCase() &&
+        String(ch.title).toLowerCase() === chTitle.toLowerCase() && (sylSubs[ch.id] || []).length;
+    });
+    var list = matchCh ? (sylSubs[matchCh.id] || []) : [];
+    var opts = [{ value: '', label: 'Full chapter' }].concat(list.map(function (sc) {
+      return { value: sc.code, label: sc.code + ' ' + sc.title };
+    }));
+    var scSel = q('#lm-subch', bg);
+    if (scSel) scSel.innerHTML = optionsHtml(opts, '');
+    renderDays();
+    renderSections();
+  }
   function refreshChaps() {
     var b = q('#lm-base', bg).value, s = q('#lm-sub', bg).value;
     var chs = chapOptsFor(b, s);
     q('#lm-ch', bg).innerHTML = optionsHtml(chs.map(function (c) { return { value: c, label: c }; }), chs[0] || '');
-    renderDays();
-    renderSections();
+    refreshSubChaps();
   }
 
   q('#lm-tab-1', bg).onclick = function () {
@@ -534,7 +552,8 @@ window.lpMasterOpenModal = async function (L, allChapters, allPlans, onDone) {
 
   q('#lm-base', bg).onchange = refreshSubs;
   q('#lm-sub', bg).onchange = refreshChaps;
-  q('#lm-ch', bg).onchange = function () { renderDays(); renderSections(); };
+  q('#lm-ch', bg).onchange = refreshSubChaps;
+  if (q('#lm-subch', bg)) q('#lm-subch', bg).onchange = function () { renderDays(); renderSections(); };
   refreshSubs();
 
   q('#lm-add-day', bg).onclick = function () { openDayEditor(-1); };
@@ -700,4 +719,100 @@ window.lpPushDayForwardModal = function (L, planRow, chapterPlans, onDone) {
     showToast('Shifted ' + toShift.length + ' lesson day(s) forward.', 'success');
     if (onDone) onDone();
   }, 'Push +1 Class');
+};
+
+/* ==================== 4. DONE EARLY (-1) / EXTEND (+1) / INSERT BETWEEN DAYS ==================== */
+async function lpGetAllowedDays(planRow) {
+  var allRt = [];
+  try { allRt = await allCached('routine'); } catch (e) { allRt = []; }
+  var rtRows = allRt.filter(function (rt) {
+    return rt.class_id === planRow.class_id && (!planRow.subject_id || !rt.subject_id || rt.subject_id === planRow.subject_id);
+  });
+  var allowed = {};
+  rtRows.forEach(function (rt) { if (rt.day) allowed[String(rt.day).trim().toLowerCase()] = true; });
+  return { allowed: allowed, hasRt: Object.keys(allowed).length > 0 };
+}
+
+/* Case 1: Finished 2 days in 1 day -> mark this day done today, pull all later days 1 class earlier */
+window.lpDoneEarlyShift = async function (planRow, chapterPlans, onDone) {
+  var rt = await lpGetAllowedDays(planRow);
+  var todayStr = ymd();
+  await updateRow('lesson_plans', planRow.id, { done: true, date: todayStr });
+  var later = chapterPlans.filter(function (p) {
+    return (Number(p.day_no) || 0) > (Number(planRow.day_no) || 0);
+  }).sort(function (a, b) { return (Number(a.day_no) || 0) - (Number(b.day_no) || 0); });
+
+  var cur = new Date(todayStr + 'T00:00:00');
+  cur.setDate(cur.getDate() + 1);
+  for (var i = 0; i < later.length; i++) {
+    var nextDt = lpNextValidDate(cur, rt.allowed, rt.hasRt);
+    await updateRow('lesson_plans', later[i].id, { date: nextDt });
+    cur = new Date(nextDt + 'T00:00:00');
+    cur.setDate(cur.getDate() + 1);
+  }
+  showToast('Marked Day-' + planRow.day_no + ' done today & pulled ' + later.length + ' upcoming day(s) earlier!', 'success');
+  if (onDone) onDone();
+};
+
+/* Case 2: Day needs 1 extra class -> push all later days (day_no > current) forward by +1 class */
+window.lpExtendDayShift = async function (planRow, chapterPlans, onDone) {
+  var rt = await lpGetAllowedDays(planRow);
+  var later = chapterPlans.filter(function (p) {
+    return (Number(p.day_no) || 0) > (Number(planRow.day_no) || 0);
+  }).sort(function (a, b) { return (Number(a.day_no) || 0) - (Number(b.day_no) || 0); });
+
+  if (!later.length) { showToast('No following days to shift.', 'warning'); return; }
+  var baseDate = later[0].date || planRow.date || ymd();
+  var cur = new Date(baseDate + 'T00:00:00');
+  cur.setDate(cur.getDate() + 1);
+  for (var i = 0; i < later.length; i++) {
+    var nextDt = lpNextValidDate(cur, rt.allowed, rt.hasRt);
+    await updateRow('lesson_plans', later[i].id, { date: nextDt });
+    cur = new Date(nextDt + 'T00:00:00');
+    cur.setDate(cur.getDate() + 1);
+  }
+  showToast('Extended Day-' + planRow.day_no + ' & shifted ' + later.length + ' following day(s) +1 class.', 'success');
+  if (onDone) onDone();
+};
+
+/* Insert a new day right after planRow (renumbers later days +1 and shifts their dates +1 class) */
+window.lpInsertDayAfterModal = function (planRow, chapterPlans, onDone) {
+  var afterNo = Number(planRow.day_no) || 1;
+  var body = '<p class="muted" style="margin-top:0;font-size:13px">Inserts a new <b>Day-' + (afterNo + 1) + '</b> right after Day-' + afterNo + ' and shifts all later days (+1 day number &amp; +1 scheduled class).</p>' +
+    '<div class="field"><label>Topic *</label><input id="li-topic" type="text" placeholder="e.g. Extra basic practice"></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+      '<div class="field"><label>CW</label><input id="li-cw" type="text"></div>' +
+      '<div class="field"><label>HW</label><input id="li-hw" type="text"></div>' +
+    '</div>';
+  modal('Insert Day After Day-' + afterNo, body, async function (bg) {
+    var topic = q('#li-topic', bg).value.trim();
+    if (!topic) throw new Error('Topic is required.');
+    var cw = q('#li-cw', bg).value.trim();
+    var hw = q('#li-hw', bg).value.trim();
+    var rt = await lpGetAllowedDays(planRow);
+
+    var later = chapterPlans.filter(function (p) {
+      return (Number(p.day_no) || 0) > afterNo;
+    }).sort(function (a, b) { return (Number(a.day_no) || 0) - (Number(b.day_no) || 0); });
+
+    var cur = new Date((planRow.date || ymd()) + 'T00:00:00');
+    cur.setDate(cur.getDate() + 1);
+    var newDt = lpNextValidDate(cur, rt.allowed, rt.hasRt);
+    await insertRow('lesson_plans', {
+      class_id: planRow.class_id, subject_id: planRow.subject_id, chapter_id: planRow.chapter_id,
+      day_no: afterNo + 1, period: planRow.period || 0, date: newDt,
+      topic: topic, cw: cw, hw: hw, done: false
+    });
+
+    cur = new Date(newDt + 'T00:00:00');
+    cur.setDate(cur.getDate() + 1);
+    for (var i = 0; i < later.length; i++) {
+      var dt = lpNextValidDate(cur, rt.allowed, rt.hasRt);
+      await updateRow('lesson_plans', later[i].id, { day_no: (Number(later[i].day_no) || 0) + 1, date: dt });
+      cur = new Date(dt + 'T00:00:00');
+      cur.setDate(cur.getDate() + 1);
+    }
+    showToast('Inserted Day-' + (afterNo + 1) + ' & shifted ' + later.length + ' following day(s).', 'success');
+    if (onDone) onDone();
+  }, 'Insert Day');
 };

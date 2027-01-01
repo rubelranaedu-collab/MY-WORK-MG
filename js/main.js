@@ -95,8 +95,10 @@ async function render(route, params) {
   }
   paintNav(cur);
   var box = q('#screen');
+  var sameRoute = box.dataset.route === cur;
+  var prevScrollY = sameRoute ? (window.scrollY || window.pageYOffset || 0) : 0;
   box.dataset.route = cur;
-  box.innerHTML = '<div class="loading">Loading...</div>';
+  if (!sameRoute) box.innerHTML = '<div class="loading">Loading...</div>';
   await guard(async function () {
     var holder = el('<div class="page"></div>');
     box.innerHTML = '';
@@ -107,6 +109,9 @@ async function render(route, params) {
     }
     await SCREENS[cur].render(holder, prm);
     typesetMath(holder);
+    if (sameRoute && prevScrollY > 0) {
+      requestAnimationFrame(function () { window.scrollTo(0, prevScrollY); });
+    }
   });
 }
 

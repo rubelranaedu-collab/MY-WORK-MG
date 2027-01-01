@@ -321,8 +321,11 @@ async function renderDashboard(holder, params) {
         var planCh = null;
         for (var pci = 0; pci < chaptersToday.length; pci++) { if (chaptersToday[pci].id === plan.chapter_id) { planCh = chaptersToday[pci]; break; } }
         planHtml = '<div class="cc-plan" data-go="lessonplans" data-cls="' + esc(c.classId) + '" title="Open lesson plan">' +
-          (planCh ? '<div class="muted" style="font-size:11px">' + esc(planCh.title) + '</div>' : '') +
-          (plan.topic ? '<div><b>' + esc(plan.topic) + '</b></div>' : '') +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
+            (planCh ? '<span class="muted" style="font-size:11px">' + esc(planCh.title) + '</span>' : '<span></span>') +
+            (plan.day_no ? chip('Day-' + plan.day_no, 'blue') : '') +
+          '</div>' +
+          (plan.topic ? '<div style="margin-top:2px"><b>' + esc(plan.topic) + '</b></div>' : '') +
           '</div>';
       } else if (plan) {
         planHtml = '';
@@ -378,6 +381,7 @@ async function renderDashboard(holder, params) {
       return '<div class="list-row" style="align-items:flex-start;gap:12px">' +
         '<div style="flex:1">' +
           '<div><b>' + esc(clsName(pc) || 'Class') + ' · ' + esc(ps.name || '—') + '</b>' +
+            (p.day_no ? ' ' + chip('Day-' + p.day_no, 'blue') : '') +
             (p.period ? ' <span class="muted">· P' + esc(p.period) + '</span>' : '') +
             (pch ? ' <span class="muted">· ' + esc(pch.title) + '</span>' : '') + '</div>' +
           (p.topic ? '<div style="font-size:13px;margin-top:2px"><b>Topic:</b> ' + esc(p.topic) + '</div>' : '') +

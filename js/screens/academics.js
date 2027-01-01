@@ -250,8 +250,9 @@ async function renderChapters(holder, params) {
   var canAdd = L.classes.length > 0;
   var html = page('Chapters', 'One chapter list per class — each section gets its own start and end dates',
     (groups.length ? '<button class="btn ghost" data-act="toggle-all-ch">Select all</button> ' +
+      '<button class="btn ghost" data-act="copy-ch">Copy chapters</button> ' +
       '<button class="btn ghost" data-act="print-selected-ch">Print selected</button> ' : '') +
-    (canAdd ? '<button class="btn ghost" data-act="sync-nine-ten">Sync NINE ↔ TEN</button> ' +
+    (canAdd ? '<button class="btn ghost" data-act="paste-ch">Paste chapters</button> ' +
       '<button class="btn ghost" data-go="chaptertest">Chapter tests</button> ' +
       '<button class="btn" data-act="add">+ Add chapter</button>' : ''));
 
@@ -272,13 +273,30 @@ async function renderChapters(holder, params) {
     '</div>';
   html += card(cls || subj ? 'Progress' : (getScope() === 'mine' ? 'My overall progress' : 'Overall progress'), summary);
 
+  var sylSubsByCh = {};
+  try {
+    var curSess = typeof getSession === 'function' ? getSession() : String(new Date().getFullYear());
+    var sylRaw = localStorage.getItem('ss_syllabus_data_' + ((!curSess || curSess === 'all') ? String(new Date().getFullYear()) : curSess));
+    if (sylRaw) sylSubsByCh = (JSON.parse(sylRaw) || {}).subs || {};
+  } catch (e) { sylSubsByCh = {}; }
+
   var cols = [
     { label: '', render: function (g) {
         return '<input type="checkbox" class="ch-print-chk" data-key="' + esc(g.key) + '">';
       } },
     { label: '#', align: 'right', render: function (g) { var n = chapNumOf(g); return esc(n < 9999 ? n : (g.order_no || 0)); } },
     { label: 'Chapter', render: function (g) {
-        return '<b>' + esc(g.title) + '</b>' + (subj ? '' : '<br><span class="muted" style="font-size:11px">' + esc(g.subjectName || 'no subject') + '</span>');
+        var pid = g.rows[0] && g.rows[0].id;
+        var subs = (pid && sylSubsByCh[pid]) ? sylSubsByCh[pid] : [];
+        var subHtml = subs.length ? '<div style="margin-top:4px;padding-left:8px;border-left:2px solid #cbd5e1">' +
+          subs.map(function (sc) {
+            return '<div style="font-size:11.5px;color:#334155;margin:2px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+              '<span>↳ <b>' + esc(sc.code) + '</b> ' + esc(sc.title) +
+              (sc.start_date || sc.end_date ? ' <span class="muted">(' + esc(sc.start_date || '?') + ' → ' + esc(sc.end_date || '?') + ')</span>' : '') + '</span>' +
+              '<button type="button" class="btn small ghost" style="padding:0 5px;font-size:10px" data-act="edit-subch" data-key="' + esc(g.key) + '" data-scid="' + esc(sc.id) + '">Rename</button>' +
+              '</div>';
+          }).join('') + '</div>' : '';
+        return '<b>' + esc(g.title) + '</b>' + (subj ? '' : '<br><span class="muted" style="font-size:11px">' + esc(g.subjectName || 'no subject') + '</span>') + subHtml;
       } },
     { label: 'Dates in each section', render: function (g) {
         return g.rows.map(function (r) {
@@ -347,14 +365,71 @@ async function renderChapters(holder, params) {
 
   acadWireScreen(holder, {
     add: function () { acadChapterAddModal(L, { base: clsBaseOfFilter(L.classes, cls), subject_id: subj }); },
-    'sync-nine-ten': async function () {
-      var added = await acadSyncNineTenChapters(L);
-      if (added > 0) {
-        showToast('Synced ' + added + ' missing chapter(s) between Class NINE and TEN.', 'success');
-        render('chapters', params);
-      } else {
-        showToast('Class NINE and TEN chapters are already in sync!', 'success');
+    'copy-ch': function () {
+      var keys = qa('.ch-print-chk', holder).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.key; });
+      if (!keys.length) { showToast('Tick at least one chapter to copy.', 'warning'); return; }
+      var chosen = groups.filter(function (g) { return keys.indexOf(g.key) >= 0; });
+      var payload = chosen.map(function (g) {
+        var pid = g.rows[0] && g.rows[0].id;
+        return {
+          title: g.title,
+          order_no: Number(g.order_no) || 0,
+          subs: (pid && sylSubsByCh[pid]) ? sylSubsByCh[pid] : []
+        };
+      });
+      window.__copiedChapters = payload;
+      try { localStorage.setItem('ss_copied_chapters', JSON.stringify(payload)); } catch (e) {}
+      showToast('Copied ' + payload.length + ' chapter(s) (with sub-chapters). Switch to target class/subject and click Paste chapters.', 'success');
+    },
+    'paste-ch': async function () {
+      var payload = window.__copiedChapters;
+      if (!payload) {
+        try { payload = JSON.parse(localStorage.getItem('ss_copied_chapters') || 'null'); } catch (e) { payload = null; }
       }
+      if (!payload || !payload.length) { showToast('Copy chapters first using Copy chapters.', 'warning'); return; }
+      var targetBase = clsBaseOfFilter(L.classes, cls);
+      if (!targetBase) { showToast('Select a Class in the filter above first.', 'warning'); return; }
+      var targetSecClasses = L.classes.filter(function (c) { return clsBase(c) === targetBase; });
+      var subName = subj || (acadSubjectNames(L, targetBase)[0] || '');
+      if (!subName) { showToast('Select a Subject in the filter above first.', 'warning'); return; }
+      var allCh = await allCached('chapters');
+      var exist = {};
+      allCh.forEach(function (ch) { exist[ch.class_id + '|' + ch.subject_id + '|' + acadNormTitle(ch.title)] = true; });
+
+      var curSess = typeof getSession === 'function' ? getSession() : String(new Date().getFullYear());
+      var sylKey = 'ss_syllabus_data_' + ((!curSess || curSess === 'all') ? String(new Date().getFullYear()) : curSess);
+      var sylData = { checks: {}, subs: {}, marks: {} };
+      try { sylData = JSON.parse(localStorage.getItem(sylKey) || 'null') || sylData; } catch (e) {}
+      if (!sylData.subs) sylData.subs = {};
+
+      var added = 0;
+      for (var i = 0; i < payload.length; i++) {
+        var item = payload[i];
+        var tNorm = acadNormTitle(item.title);
+        for (var j = 0; j < targetSecClasses.length; j++) {
+          var tc = targetSecClasses[j];
+          var tSub = L.subjects.find(function (s) {
+            return s.class_id === tc.id && String(s.name || '').trim().toLowerCase() === String(subName).trim().toLowerCase();
+          });
+          if (!tSub) continue;
+          var k = tc.id + '|' + tSub.id + '|' + tNorm;
+          if (exist[k]) continue;
+          exist[k] = true;
+          var created = await insertRow('chapters', {
+            class_id: tc.id, subject_id: tSub.id, title: item.title, order_no: item.order_no || 0,
+            start_date: '', end_date: '', status: 'planned'
+          });
+          if (item.subs && item.subs.length && created && created.id) {
+            sylData.subs[created.id] = item.subs.map(function (sc, si) {
+              return { id: 'sc_' + Date.now() + '_' + added + '_' + si, code: sc.code, title: sc.title, days: sc.days || '', note: sc.note || '' };
+            });
+          }
+          added++;
+        }
+      }
+      try { localStorage.setItem(sylKey, JSON.stringify(sylData)); } catch (e) {}
+      showToast('Pasted ' + added + ' chapter(s) into ' + targetBase + ' · ' + subName + '.', 'success');
+      render('chapters', params);
     },
     'toggle-all-ch': function () {
       var chks = qa('.ch-print-chk', holder);
@@ -472,6 +547,45 @@ async function renderChapters(holder, params) {
         body += '<p class="sub" style="margin-top:10px"><b>Note — no tests yet under:</b> ' + esc(noTestChaps.join(', ')) + '</p>';
       }
       lpPrintWindow('Chapter Test Report (' + chosen.length + ' chapters)', body);
+    },
+    'edit-subch': function (t) {
+      var g = groupOf(t);
+      if (!g) return;
+      var scId = t.dataset.scid;
+      var pid = g.rows[0] && g.rows[0].id;
+      var list = (pid && sylSubsByCh[pid]) ? sylSubsByCh[pid] : [];
+      var sc = list.find(function (x) { return x.id === scId; });
+      if (!sc) return;
+      var body = '<div class="field"><label>Sub-chapter #</label><input name="es-code" type="text" value="' + esc(sc.code || '') + '"></div>' +
+        '<div class="field"><label>Sub-chapter title *</label><input name="es-title" type="text" value="' + esc(sc.title || '') + '"></div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+          '<div class="field"><label>Start date</label><input name="es-st" type="date" value="' + esc(sc.start_date || '') + '"></div>' +
+          '<div class="field"><label>End date</label><input name="es-en" type="date" value="' + esc(sc.end_date || '') + '"></div>' +
+        '</div>';
+      modal('Rename / Edit Sub-chapter', body, function (bg) {
+        var title = q('[name="es-title"]', bg).value.trim();
+        if (!title) { showToast('Title cannot be empty.', 'warning'); return false; }
+        var patch = {
+          code: q('[name="es-code"]', bg).value.trim() || sc.code,
+          title: title,
+          start_date: q('[name="es-st"]', bg).value || '',
+          end_date: q('[name="es-en"]', bg).value || ''
+        };
+        var curSess = typeof getSession === 'function' ? getSession() : String(new Date().getFullYear());
+        var sylKey = 'ss_syllabus_data_' + ((!curSess || curSess === 'all') ? String(new Date().getFullYear()) : curSess);
+        var sylData = { checks: {}, subs: {}, marks: {} };
+        try { sylData = JSON.parse(localStorage.getItem(sylKey) || 'null') || sylData; } catch (e) {}
+        if (!sylData.subs) sylData.subs = {};
+        g.rows.forEach(function (r) {
+          (sylData.subs[r.id] || []).forEach(function (x) {
+            if (x.id === scId) Object.assign(x, patch);
+          });
+        });
+        try { localStorage.setItem(sylKey, JSON.stringify(sylData)); } catch (e) {}
+        try { if (typeof settingSet === 'function') settingSet(sylKey, JSON.stringify(sylData)); } catch (e) {}
+        showToast('Sub-chapter updated.');
+        render('chapters', params);
+      }, 'Save');
     },
     subch: function (t) {
       var g = groupOf(t);
@@ -600,9 +714,9 @@ function acadChapterAddModal(L, preset) {
     '<div class="field"><label>Chapter title(s) * — one per line, or separated by commas</label>' +
     '<textarea id="chTitles" name="title" rows="4" placeholder="Chapter 1: Pattern&#10;Chapter 2: Rational Numbers"></textarea></div>' +
     acadFormHtml(fields, preset) +
-    '<div id="chPairWrap" style="' + (isPairBase ? '' : 'display:none') + ';margin:8px 0">' +
+    '<div id="chPairWrap" style="display:none;margin:8px 0">' +
       '<label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#065f46">' +
-        '<input type="checkbox" id="chSyncPair" checked> Auto-sync to paired SSC class (NINE ↔ TEN)' +
+        '<input type="checkbox" id="chSyncPair"> Auto-sync to paired SSC class (NINE ↔ TEN)' +
       '</label>' +
     '</div>' +
     '<div class="field"><label>Start date in each section (optional)</label><div id="chSecs">' +
@@ -924,8 +1038,14 @@ async function renderLessonPlans(holder, params) {
           return '<input type="checkbox" data-act="done" data-id="' + esc(r.id) + '"' + (r.done ? ' checked' : '') + '>';
         } },
         { label: 'Actions', render: function (r) {
-          return '<button class="btn small ghost" data-act="push1" data-id="' + esc(r.id) + '" title="Shift this &amp; following days +1 class">Push +1</button> ' +
-            '<button class="btn small ghost" data-act="eval" data-id="' + esc(r.id) + '">Evaluate</button> ' + acadEditDel(r.id);
+          return '<span class="chip-row" style="flex-wrap:nowrap">' +
+            '<button class="btn small ghost" data-act="doneearly" data-id="' + esc(r.id) + '" title="Finished early: mark done today &amp; pull later days">Done early</button>' +
+            '<button class="btn small ghost" data-act="extend1" data-id="' + esc(r.id) + '" title="Needs 1 more class: push later days +1">Extend +1</button>' +
+            '<button class="btn small ghost" data-act="push1" data-id="' + esc(r.id) + '" title="Missed this class: shift this &amp; later days +1">Push +1</button>' +
+            '<button class="btn small ghost" data-act="insertafter" data-id="' + esc(r.id) + '" title="Insert a new day right after this">+ Insert</button>' +
+            '<button class="btn small ghost" data-act="eval" data-id="' + esc(r.id) + '">Eval</button>' +
+            acadEditDel(r.id) +
+          '</span>';
         } }
       ];
       html += card(chPlans.length + ' day(s) planned', chPlans.length ? tableHtml(ccols, chPlans)
@@ -1050,6 +1170,24 @@ async function renderLessonPlans(holder, params) {
       if (!row || typeof window.lpPushDayForwardModal !== 'function') return;
       var chDays = allPlans.filter(function (p) { return p.chapter_id === row.chapter_id; });
       window.lpPushDayForwardModal(L, row, chDays, function () { render('lessonplans', params); });
+    },
+    doneearly: function (t) {
+      var row = acadFind(allPlans, t.dataset.id);
+      if (!row || typeof window.lpDoneEarlyShift !== 'function') return;
+      var chDays = allPlans.filter(function (p) { return p.chapter_id === row.chapter_id; });
+      window.lpDoneEarlyShift(row, chDays, function () { render('lessonplans', params); });
+    },
+    extend1: function (t) {
+      var row = acadFind(allPlans, t.dataset.id);
+      if (!row || typeof window.lpExtendDayShift !== 'function') return;
+      var chDays = allPlans.filter(function (p) { return p.chapter_id === row.chapter_id; });
+      window.lpExtendDayShift(row, chDays, function () { render('lessonplans', params); });
+    },
+    insertafter: function (t) {
+      var row = acadFind(allPlans, t.dataset.id);
+      if (!row || typeof window.lpInsertDayAfterModal !== 'function') return;
+      var chDays = allPlans.filter(function (p) { return p.chapter_id === row.chapter_id; });
+      window.lpInsertDayAfterModal(row, chDays, function () { render('lessonplans', params); });
     },
     secplanner: async function (t) {
       var c = acadFind(chaptersTbl, t.dataset.id);
