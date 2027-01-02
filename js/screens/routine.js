@@ -1246,7 +1246,7 @@ function RtLoadSetup() {
 function RtSaveSetup(obj) {
   try { localStorage.setItem(RtSetupKey(), JSON.stringify(obj)); } catch (e) {}
   try {
-    if (typeof updateSetting === 'function') updateSetting(RtSetupKey(), JSON.stringify(obj));
+    if (typeof settingSet === 'function') settingSet(RtSetupKey(), JSON.stringify(obj));
   } catch (e) {}
 }
 
@@ -1302,7 +1302,7 @@ function RtOpenSetupModal(L, allRows, onDone) {
     '<tbody id="rs-tbody">' + buildTimeTable(st.periods, st.breakAfter, st.breakMin, st.break2After || 0, st.break2Min || 0) + '</tbody></table>' +
   '</div>' +
   '<label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:13px">' +
-    '<input type="checkbox" id="rs-apply-all"> Also update start/end times on existing routine rows' +
+    '<input type="checkbox" id="rs-apply-all" checked> Also update start/end times on existing routine rows' +
   '</label>';
 
   var bg = modal('Routine setup (Session ' + RtCurSession() + ')', body, async function (m) {
@@ -1341,11 +1341,12 @@ function RtOpenSetupModal(L, allRows, onDone) {
     };
     RtSaveSetup(obj);
 
-    if (q('#rs-apply-all', m).checked && allRows && allRows.length) {
-      for (var i = 0; i < allRows.length; i++) {
-        var r = allRows[i];
+    if (q('#rs-apply-all', m).checked) {
+      var freshRows = allRows && allRows.length ? allRows : (await allCached('routine', { force: true }));
+      for (var i = 0; i < freshRows.length; i++) {
+        var r = freshRows[i];
         var t = newTimes[RtNum(r.period)];
-        if (t && t.start && t.end) {
+        if (t && t.start && t.end && (r.start_time !== t.start || r.end_time !== t.end)) {
           await updateRow('routine', r.id, { start_time: t.start, end_time: t.end });
         }
       }
